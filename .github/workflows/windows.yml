@@ -71,8 +71,24 @@ jobs:
           $p=Start-Process -FilePath .\setup.exe -ArgumentList $arguments -PassThru -WindowStyle Hidden
           if (!$p.WaitForExit(180000)) { throw 'Installer timeout' }
           Write-Output "Setup exit code $($p.ExitCode)"
+          $sm=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'EIME\存储空间.lnk'
+          $links=New-Object -ComObject WScript.Shell
+          foreach($parent in @('CommonPrograms','Programs')) {
+            $folderRoot=Join-Path ([Environment]::GetFolderPath($parent)) 'EIME'
+            Write-Host "Checking $folderRoot"
+            if (Test-Path $folderRoot) {
+              foreach ($item in Get-ChildItem -LiteralPath $folderRoot -Filter '*.lnk') {
+                $link=$links.CreateShortcut($item.FullName)
+                Write-Host "Link $($item.Name) -> $($link.TargetPath) [$($link.Arguments)]"
+              }
+            }
+          }
           if ($p.ExitCode -ne 0) {
             Write-Output $bin
+            if(Test-Path "$bin\EimeDeploy.exe") {
+              $deploy=Start-Process -FilePath "$bin\EimeDeploy.exe" -ArgumentList '/quiet' -WindowStyle Hidden -PassThru -Wait
+              Write-Host "Deployer exit $($deploy.ExitCode)"
+            }
             foreach ($hive in 'Registry32','Registry64') {
               $key=[Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine',$hive)
               $key.OpenSubKey('SOFTWARE\Classes\CLSID\{A218723A-736B-5B8A-8092-596A43CC2DDE}\InprocServer32')?.GetValue('')
@@ -109,6 +125,7 @@ jobs:
           if ($startup -ne ('"'+$expected+'"')) {throw "Wrong startup path $startup"}
           $sm=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'EIME\存储空间.lnk'
           $link=(New-Object -ComObject WScript.Shell).CreateShortcut($sm)
+          Write-Host "Storage shortcut $sm -> $($link.TargetPath) [$($link.Arguments)]"
           if ($link.TargetPath -ne "$bin\EIME.exe" -or $link.Arguments -ne '/storage') { throw 'Broken storage shortcut' }
           if ($mode -eq 'custom') {
             # No /D switch on repair. It should reuse the registry location.
