@@ -70,10 +70,13 @@ def arch_build(arch,stage):
         files=[p for p in (SRC/name).glob('*.cpp') if p.name not in ('stdafx.cpp','WeaselService.cpp')]
         return compile_files(name,files,extra,headers)
     def resource(name):
+        from branding import resource_definitions
+        directory=SRC if name=='Deploy' else SRC/name
         res=work/(name+'.res')
         macros=VERSION_DEFS+['PRODUCT_VERSION='+VERSION,'FILE_VERSION="'+VERSION+'.0"','UNICODE','_UNICODE']
+        macros+=resource_definitions()
         if arch=='x64':macros+=['WIN64']
-        exec_tool(['rc','/nologo','/c65001',*['/d'+d for d in macros],'/fo'+str(res),name+'.rc'],SRC/name)
+        exec_tool(['rc','/nologo','/c65001',*['/d'+d for d in macros],'/fo'+str(res),name+'.rc'],directory)
         return res
     def link(file,inputs,flags):
         if file.endswith('.exe'):
@@ -92,7 +95,7 @@ def arch_build(arch,stage):
         exec_tool(['lib','/nologo','/def:rime.def','/machine:x64','/out:'+str(importlib)])
         if stage!='tsf':
             deploy=compile_files('deploy',[SRC/'Deploy.cpp'],headers=headers)
-            link('EimeDeploy.exe',deploy+ipc+[importlib],['/SUBSYSTEM:WINDOWS'])
+            link('EimeDeploy.exe',deploy+ipc+[importlib,resource('Deploy')],['/SUBSYSTEM:WINDOWS'])
         if stage not in ('deploy','tsf'):
             server=group('WeaselServer')+group('WeaselIPCServer',['_LIB'])+group('RimeWithWeasel',['_LIB'])
             link('EimeServer.exe',server+ipc+ui+[resource('WeaselServer'),importlib],['/SUBSYSTEM:WINDOWS'])

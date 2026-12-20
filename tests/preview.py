@@ -43,7 +43,17 @@ $blob=[System.Security.Cryptography.ProtectedData]::Protect($bytes,$null,[System
     (profile/'composition-review.txt').write_text('enabled')
     return profile
 if __name__=='__main__':
+    failure=ROOT/'Pictures/failure.png'
+    if failure.is_file():
+        failure.rename(OUT/('preview-error-'+__import__('uuid').uuid4().hex[:8]+'.png'))
     prepare()
+    begin=__import__('time').time()-2
     res=subprocess.run([str(APP/'Preview.exe')],cwd=APP,timeout=90,creationflags=subprocess.CREATE_NO_WINDOW)
     assert not (ROOT/'Pictures/failure.png').exists(), 'Preview failed; see Pictures/failure.png'
+    assert res.returncode==0
+    for name in ('overview','dictionary','editor','options','expert','backup','storage',
+                 'storage-files','stats','minute','histogram','rhythm','details',
+                 'chart-settings','hover','point','timing'):
+        image=ROOT/'Pictures'/(name+'.png')
+        assert image.stat().st_mtime>=begin and image.stat().st_size>1024,name
     sys.exit(res.returncode)

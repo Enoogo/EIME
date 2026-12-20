@@ -251,6 +251,12 @@ NSIS 使用 MUI 目录页。`InstallDirRegKey` 从系统卸载项的 `InstallLoc
 
 1.2.1 追加了两项兼容性修正。目录校验直接接收尚未创建的绝对路径，不再先通过只能处理部分既有路径的安装器规范化步骤。服务和部署器链接时合并 `native/utf8.manifest`，让新系统以 UTF-8 处理进程中的窄字符串路径，避免系统传统代码页无法表达中文或其他 Unicode 字符。测试会在同时包含中文、括号、空格和系统代码页之外字符的程序与账户目录中启动解包后的实际二进制文件。
 
+### 7.2　Windows 文件属性与发布者
+
+1.2.2 将发行方统一为 Enoogo。`build/branding.py` 为服务、部署器和两个架构的 TSF DLL 提供共享资源宏，设置窗口和安装位置检查程序使用相同来源生成 AssemblyCompany。NSIS 使用它写入安装程序和卸载程序的 CompanyName 以及卸载注册表的 Publisher。服务的英文资源使用 0409，简体、繁体分别使用 0804 和 0404。部署器也有独立版本资源。TSF 资源标识为 DLL，三个本地化表共用一个完整的 Translation 列表。
+
+`tests/metadata.py` 遍历安装包与解包文件中的所有版本字符串表，校验公司、版本和语言覆盖。安装工作流在新装、升级和换目录升级后读取运行进程的模块信息，并检查已注册的发布者及卸载器。第三方二进制不参与 EIME 的重新署名。文件属性和 Windows 的数字签名各有用途，参见微软的 [VERSIONINFO 说明](https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource) 与 [Authenticode 说明](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode)。
+
 ## 8　测试与性能解释
 
 `tests/com.py` 用两种架构编译小型客户端，在独立进程直接加载 DLL，检查 COM 工厂、输入处理器、事件接口和导出。它不调用系统注册。`tests/engine.py` 将 APPDATA、TEMP、TMP 定向到新的测试目录，通过真实命名管道发送控制序列。`tests/interaction.py` 在隔离的 WebView2 预览程序中操作表单、部署、验证编译后的 YAML，再让引擎查询测试短语。
@@ -259,7 +265,7 @@ NSIS 使用 MUI 目录页。`InstallDirRegKey` 从系统卸载项的 `InstallLoc
 
 600 次基准在预热后重复 `nihao` 加空格。测量区间包含客户端请求、IPC、引擎、计数和读取回应。它不包含物理输入设备、目标编辑器布局、显示器刷新或首次冷启动。第一次部署的词典编译时间应独立测量。内存数字应同时说明工作集、私有字节和是否打开设置窗口，不能把操作系统共享文件映射都当成每个客户端独占。
 
-GitHub Actions 的工作流只在维护者显式触发时运行，下载指定安装程序，先核对 SHA-256，再在临时 Windows 主机检查安装、两种 COM 注册、简体中文配置、实际服务、重新部署与卸载。1.2.0 的测试矩阵覆盖默认全新安装、中文和空格目录安装及重装、原地升级和换目录升级。服务器环境不能覆盖所有桌面应用。仍需在交互版 Windows 10/11 的记事本、浏览器、Office、终端、混合 DPI、多显示器和休眠恢复场景分别验收。
+GitHub Actions 的工作流只在维护者显式触发时运行，下载指定安装程序，先核对 SHA-256，再在临时 Windows 主机检查安装、两种 COM 注册、简体中文配置、实际服务、重新部署与卸载。1.2.2 的测试矩阵覆盖默认全新安装、中文和空格目录安装及重装、原地升级和换目录升级。服务器环境不能覆盖所有桌面应用。仍需在交互版 Windows 10/11 的记事本、浏览器、Office、终端、混合 DPI、多显示器和休眠恢复场景分别验收。
 
 ## 9　已知边界
 

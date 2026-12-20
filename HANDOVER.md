@@ -27,7 +27,7 @@ Get-ChildItem tools -Name
 
 ```powershell
 $env:PYTHONUTF8 = '1'
-python -c 'import yaml'
+python -c 'import yaml, pefile'
 node --version
 python build/release.py
 ```
@@ -36,7 +36,7 @@ python build/release.py
 
 ## 3　新机器的准备流程
 
-1. 在较短的本地路径检出仓库。准备 Windows x64、Git、Python 3.11、PyYAML、Node.js、7-Zip 24.05 或更新版本、.NET Framework 4.8 与 WebView2 运行时。开发机建议至少预留 8 GB 磁盘空间。真实安装版无需开发工具。
+1. 在较短的本地路径检出仓库。准备 Windows x64、Git、Python 3.11、PyYAML、pefile、Node.js、7-Zip 24.05 或更新版本、.NET Framework 4.8 与 WebView2 运行时。开发机建议至少预留 8 GB 磁盘空间。真实安装版无需开发工具。
 2. 检查 `build/dependencies.json`。它以下载文件名为键，记录上游 URL、SHA-256 与必要的解压目的地。MSVC 和 SDK 请按微软许可使用。无需把单个编译器或整个缓存提交到仓库。
 3. 将 `SEVENZIP` 设置为可信的 `7z.exe` 路径。`bootstrap.py` 用 curl 下载资料并逐项验证哈希。Windows SDK 与 WebView2 使用 NuGet 文件。MSVC、ATL、CRT 来自微软 VS 17 产品清单。安装包只解压，准备依赖不会执行小狼毫安装器。
 4. 运行构建脚本。微软 Evergreen 引导安装器链接指向滚动版本，如果摘要变化脚本会拒绝继续。先核对微软签名、来源和证书，再更新锁文件，不能直接跳过校验。
@@ -44,7 +44,7 @@ python build/release.py
 ```powershell
 $env:PYTHONUTF8 = '1'
 $env:SEVENZIP = 'C:\Program Files\7-Zip\7z.exe'
-python -m pip install PyYAML
+python -m pip install PyYAML pefile
 python build/bootstrap.py
 python build/release.py
 ```
@@ -87,6 +87,7 @@ python build/release.py
 | `python build/native.py` | 完整原生构建，按文件时间复用对象 |
 | `python tests/wizard.py` | 从正式安装器提取目录页声明，在没有安装段的预览程序中生成选址截图 |
 | `python tests/unicode_path.py` | 在独立的 Unicode 程序与用户路径中验证词库部署、服务和输入 |
+| `python tests/metadata.py` | 检查当前构建的安装器、路径检查程序和五个正式运行组件的多语言版本资源。可额外指定单个或多个文件路径 |
 | `python tests/location.py` | 验证选址规则，要求先执行打包脚本编译临时选址工具 |
 | `python tests/com.py` | 不写注册表测试 COM 工厂和接口 |
 | `python tests/menus.py` | 校验默认开启通知区图标，以一次性宿主验证七项菜单路由 |
@@ -127,10 +128,16 @@ python build/release.py
 ### 1.2.0 选址与存储检查
 
 - `installer/Location.cs` 由构建机自带的 .NET Framework 编译器生成 `out/EimeLocation.exe`。安装器将其放入临时插件目录。打包后也会验证该文件的 SHA-256。
-- 静默部署可在一次性测试机上执行 `EIME-1.2.1-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
+- 静默部署可在一次性测试机上执行 `EIME-1.2.2-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
 - 运行 `python tests/interaction.py` 会核对存储分类、时间戳大小、分配空间、路径句柄和图表颜色。`python tests/preview.py` 会刷新存储总览和明细截图。预览报告对本机路径做替换，仍需人工检查。
-- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.1.0 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
+- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.2.1 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
 - 调整颜色先改 `ui/chart.css` 的系列色与文字色，再改 `ui/statistics.js` 的星期色板。`ui/chart.js` 的 SVG 直接读取样式变量。修改颜色后同步检查 UI 断言与说明文档。
+
+### 1.2.2 发布者和测试
+
+`build/branding.py` 维护 EIME 自有程序的公司名和署名。`build/native.py` 将字段传给资源编译器，`build/desktop.py` 为托管组件生成独立的程序集属性。`build/package.py` 把发行者传给 NSIS，并在解包后执行 `tests/metadata.py`。Windows 安装工作流还要核对已启动的算法服务及卸载器。微软和 Rime 的二进制依赖必须保留原文件。
+
+更新版本时，先确认上一版升级基准及 SHA-256，再核对新服务器的产品版本与文件公司名。Windows 的 Authenticode 签名是另一项验证。没有代码签名证书时，应明确告诉用户这一限制。
 
 ## 8　进一步完善
 

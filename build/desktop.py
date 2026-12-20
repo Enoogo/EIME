@@ -1,7 +1,8 @@
 """Compile the WebView2 host using the .NET Framework compiler included with Windows."""
 from pathlib import Path
 import sys,os,shutil,subprocess
-from native import APP,ROOT,OUT,TOOLS,VERSION,run
+from native import APP,ROOT,OUT,TOOLS,run
+from branding import assembly
 CSC=Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 WV=TOOLS/'webview2'
 def desktop(preview=False):
@@ -11,8 +12,7 @@ def desktop(preview=False):
     if not icon.exists() or icon.stat().st_mtime<(ROOT/'build\\icon.cs').stat().st_mtime:
         run([CSC,'/nologo','/utf8output','/out:out\\icon.exe','/r:System.Drawing.dll','build\\icon.cs'])
         run([OUT/'icon.exe'])
-    (OUT/'Version.cs').write_text('using System.Reflection;\n[assembly:AssemblyTitle("EIME")]\n[assembly:AssemblyProduct("Enoogo IME")]\n[assembly:AssemblyVersion("'+VERSION+'.0")]\n')
-    files=list(Path('desktop').glob('*.cs'))+[OUT/'Version.cs']
+    files=list(Path('desktop').glob('*.cs'))+[assembly('EIME','EIME')]
     args=['/target:winexe','/out:out\\app\\EIME.exe']
     if preview:
         files.extend(['tests\\Preview.cs','tests\\StatsProbe.cs'])

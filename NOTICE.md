@@ -13,4 +13,6 @@ EIME 是对 Windows Rime 前端的独立修改发行版，项目名称为 Enoogo
 | WTL、Boost | Windows Template Library 10 和 Boost 1.84.0，供前端构建使用 | [MS-PL](licenses/WTL-MS-PL.txt)、[Boost 1.0](licenses/boost.txt) |
 | 引擎相关依赖 | [OpenCC](https://github.com/BYVoid/OpenCC)、[librime-lua](https://github.com/hchunhui/librime-lua)、[LevelDB](https://github.com/google/leveldb)、[glog](https://github.com/google/glog)、[marisa-trie](https://github.com/s-yata/marisa-trie)、[yaml-cpp](https://github.com/jbeder/yaml-cpp) | 见 [licenses](licenses) 中相应组件文本 |
 
+EIME 的文件公司名标明本发行版由 Enoogo 发布。上游 Weasel 的作者和来源仍保留在源码、许可与本说明中。上游资源原署名为“式恕堂”和“Copyleft RIME Developers”。
+
 前端沿用上游版权与许可，EIME 的新增和修改代码以 GPLv3 发布。各第三方组件保留各自原有权利和声明。构建所用微软编译器、SDK 和其他工具的完整缓存不随应用分发。

@@ -6,6 +6,7 @@ from desktop import desktop
 from package import package
 
 def build():
+    import pefile  # check the metadata test dependency before compiling
     os.chdir(ROOT)
     if not (TOOLS/'rimedll/rime.dll').exists():raise SystemExit('Run python build/bootstrap.py first.')
     APP.mkdir(parents=True,exist_ok=True)

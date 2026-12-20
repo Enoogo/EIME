@@ -5,6 +5,9 @@ Target amd64-unicode
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !define PRODUCT "EIME"
+!ifndef EIME_PUBLISHER
+  !define EIME_PUBLISHER "Enoogo"
+!endif
 !define KEY "Software\Enoogo\EIME"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Enoogo.EIME"
 !define TIP "0804:{A218723A-736B-5B8A-8092-596A43CC2DDE}{0555284F-9D6B-539A-B851-720B8550AEC7}"
@@ -23,6 +26,7 @@ ShowUninstDetails show
 BrandingText "Enoogo IME   ·   ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "EIME"
+VIAddVersionKey "CompanyName" "${EIME_PUBLISHER}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "EIME 中文输入法安装程序"
@@ -198,7 +202,7 @@ Section "EIME"
     WriteUninstaller "${ROOT}\Uninstall.exe"
     WriteRegStr HKLM "${ARP}" "DisplayName" "EIME 中文输入法"
     WriteRegStr HKLM "${ARP}" "DisplayVersion" "${VERSION}"
-    WriteRegStr HKLM "${ARP}" "Publisher" "Enoogo"
+    WriteRegStr HKLM "${ARP}" "Publisher" "${EIME_PUBLISHER}"
     WriteRegStr HKLM "${ARP}" "DisplayIcon" "${BIN}\EIME.exe"
     WriteRegStr HKLM "${ARP}" "InstallLocation" "${ROOT}"
     WriteRegStr HKLM "${ARP}" "UninstallString" '"${ROOT}\Uninstall.exe"'

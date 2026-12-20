@@ -2,6 +2,7 @@
 from pathlib import Path
 import os,sys,subprocess,shutil,hashlib,re,uuid
 from native import ROOT,APP,OUT,TOOLS,VERSION,run
+from branding import PUBLISHER,assembly
 DIST=ROOT/'dist'
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -11,7 +12,7 @@ def package():
     DIST.mkdir(exist_ok=True)
     from desktop import CSC
     run([CSC,'/nologo','/utf8output','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
-         '/out:'+str(OUT/'EimeLocation.exe'),ROOT/'installer/Location.cs'])
+         '/out:'+str(OUT/'EimeLocation.exe'),ROOT/'installer/Location.cs',assembly('EimeLocation','EIME 安装路径检查')])
     run([sys.executable,'tests/location.py'])
     payload=OUT/'payload'
     if payload.exists():
@@ -40,12 +41,12 @@ def package():
             assert str(ROOT).lower().encode(encoding) not in blob, 'Build path in '+binary.name
     dirs=sorted([d.relative_to(payload) for d in payload.rglob('*') if d.is_dir()],key=lambda p:len(p.parts),reverse=True)
     with (OUT/'remove.nsh').open('w',encoding='utf-8-sig') as f:
-        for v in dict.fromkeys(['1.0.0','1.0.1','1.1.0','1.2.0',VERSION]):
+        for v in dict.fromkeys(['1.0.0','1.0.1','1.1.0','1.2.0','1.2.1',VERSION]):
             prefix='${ROOT}\\v'+v
             for p in paths:print(f'  Delete /REBOOTOK "{prefix}\\{p}"',file=f)
             for p in dirs:print(f'  RMDir /REBOOTOK "{prefix}\\{p}"',file=f)
             print(f'  RMDir /REBOOTOK "{prefix}"',file=f)
-    run([TOOLS/'nsis/Bin/makensis.exe','/V3','/INPUTCHARSET','UTF8','/DVERSION='+VERSION,'installer/EIME.nsi'])
+    run([TOOLS/'nsis/Bin/makensis.exe','/V3','/INPUTCHARSET','UTF8','/DVERSION='+VERSION,'/DEIME_PUBLISHER='+PUBLISHER,'installer/EIME.nsi'])
     exe=DIST/f'EIME-{VERSION}-Windows-x64-Setup.exe'
     dest=OUT/('extract-'+uuid.uuid4().hex[:8])
     subprocess.run([TOOLS/'reference/7z.exe','x',exe,'-o'+str(dest),'-y'],check=True,stdout=subprocess.DEVNULL)
@@ -53,6 +54,7 @@ def package():
     extracted=next(dest.rglob('EIME.exe')).parent
     for p in paths:
         assert digest(extracted/p)==digest(payload/p),p
+    run([sys.executable,'tests/metadata.py','--extracted',extracted,exe,next(dest.rglob('EimeLocation.exe'))])
     print('Checked files:',len(paths),'at',extracted)
     print('SHA-256:',digest(exe))
     (DIST/(exe.name+'.sha256')).write_text(digest(exe)+'  '+exe.name+'\n',encoding='ascii')
