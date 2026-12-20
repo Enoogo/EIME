@@ -14,6 +14,8 @@ def build():
     desktop()
     main()
     for path in (ROOT/'ui').glob('*.js'):run(['node','--check',path])
+    run([sys.executable,'tests/menus.py'])
+    run([sys.executable,'tests/regression.py'])
     run([sys.executable,'tests/interaction.py'])
     run([sys.executable,'tests/preview.py'])
     package()

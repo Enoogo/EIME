@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Usage.h"
+#include <fstream>
 #include <logging.h>
 #include <RimeWithWeasel.h>
 #include <StringAlgorithm.hpp>
@@ -145,6 +146,17 @@ void RimeWithWeaselHandler::_Setup() {
   rime_api->set_notification_handler(&RimeWithWeaselHandler::OnNotify, this);
 }
 
+static void ApplyTrayDefault(weasel::UIStyle& style) {
+  // 1.0 seeds inherited the upstream false value without a preference.
+  // Preserve an explicit override on upgrades.
+  std::ifstream source(WeaselUserDataPath() / "weasel.custom.yaml");
+  std::string line;
+  while(std::getline(source,line)) {
+    if(line.find("display_tray_icon")!=std::string::npos) return;
+  }
+  style.display_tray_icon=true;
+}
+
 void RimeWithWeaselHandler::Initialize() {
   m_disabled = _IsDeployerRunning();
   if (m_disabled) {
@@ -165,6 +177,7 @@ void RimeWithWeaselHandler::Initialize() {
   if (rime_api->config_open("weasel", &config)) {
     if (m_ui) {
       _UpdateUIStyle(&config, m_ui, true);
+      ApplyTrayDefault(m_ui->style());
       _UpdateShowNotifications(&config, true);
       m_current_dark_mode = IsUserDarkMode();
       if (m_current_dark_mode) {
@@ -278,6 +291,7 @@ void RimeWithWeaselHandler::UpdateColorTheme(BOOL darkMode) {
   if (rime_api->config_open("weasel", &config)) {
     if (m_ui) {
       _UpdateUIStyle(&config, m_ui, true);
+      ApplyTrayDefault(m_ui->style());
       m_current_dark_mode = darkMode;
       if (darkMode) {
         const int BUF_SIZE = 255;
@@ -562,7 +576,7 @@ void RimeWithWeaselHandler::OnUpdateUI(std::function<void()> const& cb) {
 }
 
 bool RimeWithWeaselHandler::_IsDeployerRunning() {
-  HANDLE hMutex = CreateMutex(NULL, TRUE, L"EimeDeployMutex");
+  HANDLE hMutex = CreateMutex(NULL, TRUE, (L"EimeDeployMutex"+EimeInstanceSuffix()).c_str());
   bool deployer_detected = hMutex && GetLastError() == ERROR_ALREADY_EXISTS;
   if (hMutex) {
     CloseHandle(hMutex);
@@ -799,7 +813,7 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
   RimeSessionId session_id = session_status.session_id;
   RIME_STRUCT(RimeCommit, commit);
   if (rime_api->get_commit(session_id, &commit)) {
-    usage::committed(commit.text);
+    usage::committed(session_id, commit.text);
     actions.insert("commit");
 
     std::string commit_text = escape_string<char>(commit.text);

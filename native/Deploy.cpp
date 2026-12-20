@@ -13,7 +13,7 @@ struct Maintenance {
   weasel::Client client;
   bool connected = false;
   Maintenance() {
-    lock = CreateMutexW(nullptr, FALSE, L"EimeDeployMutex");
+    lock = CreateMutexW(nullptr, FALSE, (L"EimeDeployMutex"+EimeInstanceSuffix()).c_str());
     if (!lock || GetLastError()==ERROR_ALREADY_EXISTS) {
       if (lock) CloseHandle(lock);
       lock=nullptr;

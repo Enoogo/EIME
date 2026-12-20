@@ -1,9 +1,11 @@
 import os, sys, shutil, subprocess, time, uuid
 from pathlib import Path
 from preview import ROOT, APP, OUT,prepare
-if b'EimeServer.exe' in subprocess.check_output(['tasklist','/FI','IMAGENAME eq EimeServer.exe']):
-    raise RuntimeError('An EIME session is active')
+from engine import isolated
+isolated(APP)
 profile=prepare()
+report=subprocess.run([APP/'Preview.exe','/test-stats'],check=True,timeout=30,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+print(report.stdout.decode('ascii',errors='replace'))
 # A new synthetic desktop profile keeps previous test results independent.
 target=OUT/('gui-'+uuid.uuid4().hex[:8])
 target.mkdir()

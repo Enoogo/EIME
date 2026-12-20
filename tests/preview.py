@@ -6,6 +6,7 @@ sys.path.insert(0,str(ROOT/'build'))
 from desktop import desktop,OUT,APP
 def prepare():
     desktop(True)
+    os.environ["EIME_TEST_SESSION"]=__import__("uuid").uuid4().hex
     profile=OUT/'preview/EIME'
     if profile.exists():profile.rename(OUT/('preview-archive-'+__import__('uuid').uuid4().hex[:8]))
     shutil.copytree(ROOT/'defaults',profile,dirs_exist_ok=True)
@@ -21,14 +22,28 @@ def prepare():
             w=rng.randrange(1,96)
             counts.append(f'{dt} {w} {int(w*rng.uniform(1.6,3.1))} 0')
             times.extend(dt+str(rng.randrange(10000,59000)) for _ in range(22))
-    (profile/'stats/demo.counts').write_text('\n'.join(sorted(counts))+'\n')
+    for ym in set(t[:6] for t in counts):
+        (profile/'stats'/(ym+'.counts')).write_text('\n'.join(sorted(t for t in counts if t.startswith(ym)))+'\n')
     for ym in set(t[:6] for t in times):
         (profile/'stats'/(ym+'.times')).write_text('\n'.join(sorted(t for t in times if t.startswith(ym))))
     for i in range(3):
         stamp=(datetime.datetime.combine(today,datetime.time(10,30))-datetime.timedelta(days=i+1)).strftime('%Y%m%d-%H%M%S-100')
         shutil.copytree(ROOT/'defaults',profile/'backups'/stamp,dirs_exist_ok=True)
+    # Match the release format for the demo data. These are synthetic phrases.
+    script=("""
+Add-Type -AssemblyName System.Security
+$bytes=[System.Text.Encoding]::UTF8.GetBytes("nihao`tSpace`nshurufa`t1`njintian`tSpace`n")
+$blob=[System.Security.Cryptography.ProtectedData]::Protect($bytes,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+[Convert]::ToBase64String($blob)
+""")
+    blob=subprocess.check_output(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],creationflags=subprocess.CREATE_NO_WINDOW).decode().strip()
+    for ym in set(t[:6] for t in counts):
+        dayset=sorted(set(t[:12] for t in counts if t.startswith(ym)))
+        (profile/'stats'/(ym+'.pinyin')).write_text('\n'.join(t+' '+blob for t in dayset)+'\n')
+    (profile/'composition-review.txt').write_text('enabled')
     return profile
 if __name__=='__main__':
     prepare()
     res=subprocess.run([str(APP/'Preview.exe')],cwd=APP,timeout=90,creationflags=subprocess.CREATE_NO_WINDOW)
+    assert not (ROOT/'Pictures/failure.png').exists(), 'Preview failed; see Pictures/failure.png'
     sys.exit(res.returncode)

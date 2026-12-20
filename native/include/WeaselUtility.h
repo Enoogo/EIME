@@ -11,6 +11,14 @@ inline int utf8towcslen(const char* utf8_str, int utf8_len) {
   return MultiByteToWideChar(CP_UTF8, 0, utf8_str, utf8_len, NULL, 0);
 }
 
+// Isolated integration sessions use a fresh UUID and a disposable profile.
+// Apps launched outside a test have no suffix and use the registered product.
+inline std::wstring EimeInstanceSuffix() {
+  wchar_t name[34]{};
+  if(GetEnvironmentVariableW(L"EIME_TEST_SESSION",name,34)!=32) return {};
+  if(wcsspn(name,L"0123456789abcdef")!=32) return {};
+  return std::wstring(L".test.")+name;
+}
 inline std::wstring getUsername() {
   DWORD len = 0;
   GetUserName(NULL, &len);

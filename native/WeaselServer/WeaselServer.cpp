@@ -129,7 +129,7 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
   int nRet = 0;
   try {
     WeaselServerApp app;
-    RegisterApplicationRestart(NULL, 0);
+    if (EimeInstanceSuffix().empty()) RegisterApplicationRestart(NULL, 0);
     nRet = app.Run();
   } catch (...) {
     // bad luck...

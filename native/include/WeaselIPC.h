@@ -173,6 +173,7 @@ inline std::wstring GetPipeName() {
   pipe_name += getUsername();
   pipe_name += L"\\";
   pipe_name += WEASEL_IPC_PIPE_NAME;
+  pipe_name += EimeInstanceSuffix();
   return pipe_name;
 }
 }  // namespace weasel

@@ -26,6 +26,10 @@ const head=(title,caption,buttons='')=>`<header class="head"><div><h1>${title}</
 const info=(s)=>`<div class="info">${icon('info')}<span>${s}</span></div>`;
 const fmt=n=>(n||0).toLocaleString('zh-CN');
 let state,current,dirty=false,timer,serial=0;
+function setDirty(value){
+ if(value===dirty)return;
+ dirty=value;rpc('dirty',{value});
+}
 let pending=new Map();
 function rpc(op,data={}){
  return new Promise((resolve,reject)=>{
@@ -47,9 +51,17 @@ async function work(label,task) {
  try{return await task()} finally{el.hidden=true}
 }
 async function apply(files) {
- state=await work('正在保存并部署…',()=>rpc('apply',{files,revision:state.revision}));
- dirty=false;toast('已保存并部署');
+ state=await work('正在保存设置…',()=>rpc('apply',{files,revision:state.revision}));
+ setDirty(false);toast('修改已保存');
 }
+async function toggleReview(){
+ const was=state.review;
+ state=await work('正在更新选词明细设置…',()=>rpc('review',{enabled:!was}));
+ if(state.review!==was)toast(state.review?'已开启中文选词明细':'已停止新增选词明细');
+ return state.review;
+}
+function reviewEnabled(){return state.review}
+function countEnabled(){return state.files['counting.txt'].trim()!=='off'}
 function confirmBox(title,body,action='确定') {
  return new Promise(resolve=>{
    modal.innerHTML=`<h2>${title}</h2><p>${body}</p><div class="actions">${btn('no','取消')}${btn('yes',action,null,'primary')}</div>`;
@@ -61,7 +73,7 @@ function confirmBox(title,body,action='确定') {
 const labels={home:'概览',dict:'我的词库',stats:'输入统计',options:'输入偏好',expert:'硬核模式',backup:'数据与备份'};
 async function go(key) {
  if(dirty&&!await confirmBox('放弃未保存的修改？','离开后，当前页面的修改会丢失。','放弃修改'))return;
- dirty=false;current=key;
+ setDirty(false);current=key;
  $$('nav button').forEach(b=>b.classList.toggle('active',b.dataset.key===key));
  $('main').scrollTop=0;page.className=key;
  if(key==='stats'){page.innerHTML='<iframe title="输入统计" src="stats.html"></iframe>';return}
@@ -80,8 +92,8 @@ ${[0,1,2].map(r=>Array.from({length:r===2?2:6},(_,i)=>`<rect x="${14+24*i}" y="$
 <path d="M173 30h36v17h-36zM191 20v37" stroke="#006b59" stroke-width="4" stroke-linejoin="round"/></g>
 <path d="M38 15l3 10 10 3-10 3-3 10-3-10-10-3 10-3zM221 112l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#006b59"/></svg>`;
 async function overview(){
- const s=await rpc('stats');if(current!=='home')return;
- const d=s.days.find(r=>r[0]===s.today)||[0,0,0];
+ const s=await rpc('today');if(current!=='home')return;
+ const d=[s.today,s.words,s.keys];
  const count=parseRows(state.files['custom_emoji.dict.yaml']).length+parseRows(state.files['custom_phrase.txt']).length;
  const config=preferences();
  const status=state.running?'服务运行中':'服务未启动';
@@ -91,24 +103,43 @@ async function overview(){
  ${state.running?btn('settings','调整输入偏好','options','primary'):btn('start','启动输入服务','keyboard','primary')}</div>${art}</section>
  <div class="metrics">${[['今日上屏',fmt(d[1]),'字','edit'],['今日按键',fmt(d[2]),'次','keyboard'],['我的词库',fmt(count),'条','dict']].map(([a,b,c,i])=>`<div class="card"><div class="row"><p>${a}</p>${icon(i)}</div><div class="big">${b} <small>${c}</small></div></div>`).join('')}</div>
  <h2>常用功能</h2><div class="tiles">${tile('dict','编辑固定短语和可学习词条')}${tile('stats','查看趋势、分布和每日明细')}${tile('options','调整候选窗、配色和快捷键')}${tile('backup','导入旧统计或恢复配置')}</div>
+ <details class="box practice"><summary>试打区</summary><p>切换到 EIME 后试打。离开页面时清空内容，正常的学习和计数仍生效。</p>
+ <textarea id="practice" rows="3" autocomplete="off" spellcheck="false" placeholder="试试 nihao、eime 或刚添加的词条"></textarea>
+ <div class="row"><small id="length">已输入 0 字</small>${btn('clearPractice','清空')}</div></details>
  ${info('在中文模式输入 <kbd>ii</kbd>，即可在候选框查看今天和累计的字数、按键数。按 <kbd>Esc</kbd> 关闭。')}`;
+ $('#practice').oninput=e=>$('#length').textContent='已输入 '+[...e.target.value].length+' 字';
+ $('#clearPractice').onclick=()=>{$('#practice').value='';$('#length').textContent='已输入 0 字';$('#practice').focus()};
  for(const b of $$('[data-jump]'))b.onclick=()=>go(b.dataset.jump);
  if($('#settings'))$('#settings').onclick=()=>go('options');
  if($('#start'))$('#start').onclick=async()=>{await rpc('server');setTimeout(()=>$('#refresh')?.click(),1000)};
- $('#refresh').onclick=async()=>{state=await rpc('load');overview()};
+ $('#refresh').onclick=async()=>{
+   const text=$('#practice').value,opened=$('.practice').open;
+   state=await rpc('load');await overview();
+   if(current==='home'){$('.practice').open=opened;$('#practice').value=text;$('#practice').dispatchEvent(new Event('input'))}
+ };
 }
 async function backups(){
  const list=await rpc('history');if(current!=='backup')return;
  const line=(t,d,b)=>`<div class="line"><div>${t}<small>${d}</small></div>${b}</div>`;
  page.innerHTML=head('数据与备份','EIME 的配置、学习记录和统计保存在这台电脑上。',btn('folder','用户文件夹','folder','tonal'))+
  `<section class="box"><h2>迁移与维护</h2>
+ ${line('中文选词明细',state.review?'已开启。保存中文候选的拼音与选词键，可在统计页查看。':'默认关闭。可选用当前 Windows 账户保护拼音和选词键信息。',btn('review',state.review?'关闭明细':'开启明细','keyboard'))}
+ ${!state.review?line('清除选词明细','只清除 EIME 的中文选词记录，保留数字、时间和旧数据。',btn('purge','清除','del','danger')):''}
  ${line('导入 Rime-input-count',state.linked?'已关联旧目录。再次导入将替换旧统计快照。':'读取日汇总、分钟流水和月归档，旧文件保持原样。',btn('legacy','选择目录','import'))}
+ ${state.linked?line('旧明细关联','解除后保留已导入的统计数字，停止读取旧目录的明细。',btn('unlink','解除关联')):''}
  ${line('同步用户词典','使用 Rime 的本地同步目录备份、合并学习记录。',btn('sync','立即同步','refresh'))}
  ${line('重新部署','手动调整方案与 Lua 后，重新编译并载入。',btn('rebuild','重新部署','refresh'))}
  ${line('输入偏好','导入或导出偏好，不包含词库、统计或学习数据。',`<div class="actions">${btn('readPref','导入','import')}${btn('savePref','导出','export')}</div>`)}
  </section><section class="box"><div class="row"><h2>配置备份</h2><small>共 ${list.length} 份</small></div><p>每次保存前自动备份词库和偏好。恢复时保留当前统计与学习数据。</p>
  ${list.length?list.map(id=>line(id.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-(\d+)$/,'$1 年 $2 月 $3 日　$4∶$5∶$6 · $7'),'自动备份',btn('restore'+id,'恢复','backup'))).join(''):'<div class="empty">首次保存设置后，会在这里显示可恢复的版本。</div>'}</section>`;
+ $('#review').onclick=async()=>{await toggleReview();backups()};
+ if($('#purge'))$('#purge').onclick=async()=>{if(await rpc('clearReview'))toast('已清除 EIME 中文选词明细')};
  $('#folder').onclick=()=>rpc('folder');
+ if($('#unlink'))$('#unlink').onclick=async()=>{
+   if(await confirmBox('解除旧明细关联？','保留导入的数字与原始目录，以后可重新导入关联。','解除关联')){
+     state=await rpc('unlink');backups();toast('已解除关联')
+   }
+ };
  for(let op of ['sync','rebuild','legacy'])$('#'+op).onclick=async()=>{
   let next=await work('正在处理本地数据…',()=>rpc(op));if(next){state=next;toast('操作已完成');backups()}
  };

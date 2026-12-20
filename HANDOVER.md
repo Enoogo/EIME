@@ -19,7 +19,7 @@ Get-Process WeaselServer,EimeServer -ErrorAction SilentlyContinue | Select-Objec
 Get-ChildItem tools -Name
 ```
 
-如果有其他 EIME 实例，请换用一次性 Windows 会话跑集成测试。测试会拒绝与已经运行的 EIME 共享会话，避免向真实用户库写入测试内容。全程不需要退出小狼毫。
+1.1.0 起，测试的服务、部署器和探针都使用每次新建的 EIME_TEST_SESSION 后缀及一次性用户目录。缺少隔离能力的旧二进制不得直接运行探针。不要从命令行单独启动 probe.exe 或用产品服务执行退出命令。若怀疑隔离失效，改用独立虚拟机。全程不需要退出小狼毫。
 
 ## 2　现有机器的最短重建路径
 
@@ -86,8 +86,10 @@ python build/release.py
 | `python build/native.py server` | 更新 x64 服务和依赖 |
 | `python build/native.py` | 完整原生构建，按文件时间复用对象 |
 | `python tests/com.py` | 不写注册表测试 COM 工厂和接口 |
+| `python tests/menus.py` | 校验默认开启通知区图标，以一次性宿主验证六项菜单路由 |
+| `python tests/regression.py` | 检查在线部署、计数开关、关闭时间记录、加密的选词明细与退出刷新 |
 | `python tests/engine.py` | 用全新 APPDATA 验证部署、候选、上屏、查询、计数和 600 次往返 |
-| `python tests/interaction.py` | 打开隔离的隐藏 WebView2 测试窗，编辑词库及偏好，部署后由真实引擎确认 |
+| `python tests/interaction.py` | 先跑旧数据、快速计数、选词解码、写入冲突测试，再打开隔离的隐藏 WebView2 测试窗，编辑词库及偏好，部署后由真实引擎确认 |
 | `python tests/preview.py` | 用确定的模拟数据生成用户文档截图。需有交互式桌面与 WebView2 |
 | `python build/package.py` | 从已经生成的正式文件按白名单制作安装包，解包验证并写 SHA-256 |
 | `python build/release.py` | 本地全流程，不会推送或发布 |
@@ -114,6 +116,10 @@ python build/release.py
 5. 本地运行 `python build/github.py publish`，生成草稿，上传安装包与校验文件，核对摘要后转成预发布。运行 `python build/github.py dispatch` 触发 Windows 安装验证。`python build/github.py status` 检查工作流和失败步骤。
 6. 工作流通过且提交匹配时，用 `python build/github.py stable` 发布正式版本，再用 `python build/github.py verify` 核对公开资产。测试失败时保留预发布标记，修复后重测。脚本不自动修改凭据、不强制推送、不覆盖已经公开的安装程序。
 7. 复查发布页和下载 URL。若 Windows 上尚无可信代码签名，请说明未签名，不能要求用户关闭系统安全功能。
+
+### 敏感配置和回归数据
+
+发布前复核 `private`、`out`、`tools`、`dist` 均未被 Git 追踪，手动选择安装包和同名摘要作为发布资产。个人短语和个人版安装程序只放在 `private`，不得上传公共仓库。不要提交 `.pinyin`、`.times`、`.counts`、明细副本、旧目录关联、WebView2 缓存或未核对的截图。`tests/preview.py` 用模拟拼音创建受保护的演示数据，截图应显示这些示例，不能挂载现用个人目录。
 
 ## 8　进一步完善
 

@@ -21,7 +21,11 @@ function rowError(row,kind){
 }
 function dictionary(){
  let kind=0,filter='',cursor=0,sort='source',size=30;
- const sets=dictNames.map(name=>parseRows(state.files[name],true));
+ let sets;
+ try{sets=dictNames.map(name=>parseRows(state.files[name],true))}catch(error){
+  page.innerHTML=head('我的词库','需要检查文件格式。')+info(esc(error.message))+btn('recover','从备份恢复','backup','tonal');
+  $('#recover').onclick=()=>go('backup');return;
+ }
  const undo=[];const original=sets.map((_,n)=>serialize(n));
  function markup(){
   page.innerHTML=head('我的词库','添加常用表达、专有名词和符号，调整它们在候选中的优先级。',
@@ -38,7 +42,7 @@ function dictionary(){
   $('.search input').oninput=e=>{filter=e.target.value;cursor=0;draw()};
   $('#undo').disabled=!undo.length;
   $('#apply').disabled=!dirty;
-  $('#undo').onclick=()=>{const prev=undo.pop();kind=prev.kind;sets[kind]=prev.items;dirty=original.some((v,n)=>v!==serialize(n));markup()};
+  $('#undo').onclick=()=>{const prev=undo.pop();kind=prev.kind;sets[kind]=prev.items;setDirty(original.some((v,n)=>v!==serialize(n)));markup()};
   $('#learn').onclick=()=>tab(0);$('#fixed').onclick=()=>tab(1);
   $('#add').onclick=()=>edit(-1);
   $('#apply').onclick=save;
@@ -62,7 +66,7 @@ function dictionary(){
   for(const b of $$('tbody button'))b.onclick=()=>{let i=+b.id.match(/\d+/)[0];if(b.id.startsWith('edit'))edit(i);else remove(i)};
  }
  function push(){
-   undo.push({kind,items:sets[kind].slice()});if(undo.length>30)undo.shift();dirty=true;
+   undo.push({kind,items:sets[kind].slice()});if(undo.length>30)undo.shift();setDirty(true);
  }
  function edit(i){
    const item=sets[kind][i]||{text:'',code:'',weight:kind?10000:20000};

@@ -36,8 +36,8 @@ sealed partial class Studio {
     }
     object State() {
         var state=Snapshot();
-        return new{view=section,version=Version,files=state,revision=Revision(state),profile=profile,
-            linked=File.Exists(At("stats","legacy.path")),running=Process.GetProcessesByName("EimeServer").Length>0,
+        return new{review=Reviewing(),view=section,version=Version,files=state,revision=Revision(state),profile=profile,
+            linked=Read(At("stats","legacy.path")).Trim().Length>0,running=Process.GetProcessesByName("EimeServer").Length>0,
             folders=Directory.GetFiles(profile,"*.schema.yaml").Select(p=>Path.GetFileName(p).Replace(".schema.yaml","")).ToArray()};
     }
     string[] History() {
@@ -64,16 +64,22 @@ sealed partial class Studio {
                 if(!Files.Contains(pair.Key) || !(pair.Value is string) || ((string)pair.Value).Length>16000000)
                     throw new Exception("配置文件名或大小不符合要求。");
             }
+            // Saving chart presentation only must not suspend a live input session.
+            bool chartOnly=files.Count==1 && files.ContainsKey("settings.yaml");
+            if(chartOnly) {
+                Func<string,bool> timing=source=>!Regex.IsMatch(source,@"(?m)^keylog_timestamp:\s*false\s*$");
+                chartOnly=timing(before["settings.yaml"])==timing(Get(files,"settings.yaml"));
+            }
             string stamp=DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
             foreach(var item in before) Atomic(At("backups",stamp,item.Key),item.Value);
             Exception failure = null;
             try {
                 foreach(var item in files) Atomic(At(item.Key),(string)item.Value);
-                await Deploy();
+                if(!chartOnly) await Deploy();
             } catch(Exception error) { failure=error; }
             if(failure!=null) {
                 foreach(var item in files) Atomic(At(item.Key),before[item.Key]);
-                try {await Deploy();} catch {throw new Exception("原配置已还原，重新部署失败。请检查日志。");}
+                try {if(!chartOnly) await Deploy();} catch {throw new Exception("原配置已还原，重新部署失败。请检查日志。");}
                 throw new Exception("已回滚到上次配置。"+failure.Message);
             }
         }

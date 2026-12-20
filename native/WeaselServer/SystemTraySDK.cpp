@@ -50,7 +50,7 @@ static char THIS_FILE[] = __FILE__;
 // #error "Unicode not yet suported"
 // #endif
 
-#define TRAYICON_CLASS _T("TrayIconClass")
+#define TRAYICON_CLASS _T("EimeTrayIconClass")
 
 // The option here is to maintain a list of all TrayIcon windows,
 // and iterate through them, instead of only allowing a single
@@ -802,7 +802,9 @@ LRESULT CSystemTray::OnTrayNotification(WPARAM wParam, LPARAM lParam) {
 #endif
 
     ::SetForegroundWindow(m_tnd.hWnd);
-    ::TrackPopupMenu(hSubMenu, 0, pos.x, pos.y, 0, hTargetWnd, NULL);
+    const auto command=::TrackPopupMenu(hSubMenu, TPM_RETURNCMD | TPM_NONOTIFY |
+                                         TPM_RIGHTBUTTON, pos.x, pos.y, 0, m_tnd.hWnd, NULL);
+    if (command) ::PostMessageW(hTargetWnd, WM_COMMAND, command, 0);
 
     // BUGFIX: See "PRB: Menus for Notification Icons Don't Work Correctly"
     ::PostMessage(m_tnd.hWnd, WM_NULL, 0, 0);

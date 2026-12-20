@@ -70,6 +70,10 @@ BEGIN
         MENUITEM "Settings (&S)",                  ID_WEASELTRAY_SETTINGS
         MENUITEM "Dictionary manager (&D)",        ID_WEASELTRAY_DICT_MANAGEMENT
         MENUITEM "Input statistics (&T)", ID_EIME_STATS
+        MENUITEM "Typing preferences (&I)", ID_EIME_OPTIONS
+        MENUITEM "Expert settings (&A)", ID_EIME_EXPERT
+        MENUITEM "Data and backups (&B)", ID_EIME_BACKUP
+        MENUITEM SEPARATOR
         MENUITEM "User data sync (&N)",            ID_WEASELTRAY_SYNC
         MENUITEM SEPARATOR
         MENUITEM "User folder (&C)",               ID_WEASELTRAY_USERCONFIG
@@ -94,6 +98,10 @@ BEGIN
         MENUITEM "輸入法設定 (&S)",                  ID_WEASELTRAY_SETTINGS
         MENUITEM "用戶詞典管理 (&D)",                 ID_WEASELTRAY_DICT_MANAGEMENT
         MENUITEM "输入统计 (&T)", ID_EIME_STATS
+        MENUITEM "输入偏好 (&I)", ID_EIME_OPTIONS
+        MENUITEM "硬核模式 (&A)", ID_EIME_EXPERT
+        MENUITEM "数据与备份 (&B)", ID_EIME_BACKUP
+        MENUITEM SEPARATOR
         MENUITEM "用戶資料同步 (&N)",                 ID_WEASELTRAY_SYNC
         MENUITEM SEPARATOR
         MENUITEM "用戶文件夾 (&C)",                  ID_WEASELTRAY_USERCONFIG
@@ -118,6 +126,10 @@ BEGIN
         MENUITEM "EIME 设置 (&S)",                  ID_WEASELTRAY_SETTINGS
         MENUITEM "我的词库 (&D)",                 ID_WEASELTRAY_DICT_MANAGEMENT
         MENUITEM "输入统计 (&T)", ID_EIME_STATS
+        MENUITEM "输入偏好 (&I)", ID_EIME_OPTIONS
+        MENUITEM "硬核模式 (&A)", ID_EIME_EXPERT
+        MENUITEM "数据与备份 (&B)", ID_EIME_BACKUP
+        MENUITEM SEPARATOR
         MENUITEM "用户资料同步 (&N)",                 ID_WEASELTRAY_SYNC
         MENUITEM SEPARATOR
         MENUITEM "用户文件夹 (&C)",                  ID_WEASELTRAY_USERCONFIG
@@ -235,5 +247,3 @@ IDI_RELOAD              ICON                    "..\\resource\\reload.ico"
 
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
-
-

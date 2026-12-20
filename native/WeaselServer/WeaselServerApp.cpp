@@ -19,10 +19,11 @@ int WeaselServerApp::Run() {
   m_ui.Create(m_server.GetHWnd());
 
   m_handler->Initialize();
-  m_handler->OnUpdateUI([this]() { tray_icon.Refresh(); });
-
-  tray_icon.Create(m_server.GetHWnd());
-  tray_icon.Refresh();
+  if (EimeInstanceSuffix().empty()) {
+    m_handler->OnUpdateUI([this]() { tray_icon.Refresh(); });
+    tray_icon.Create(m_server.GetHWnd());
+    tray_icon.Refresh();
+  }
 
   int ret = m_server.Run();
 
@@ -36,6 +37,9 @@ int WeaselServerApp::Run() {
 
 void WeaselServerApp::SetupMenuHandlers() {
   std::filesystem::path dir = install_dir();
+  m_server.AddMenuHandler(ID_EIME_EXPERT, std::bind(execute, dir / L"EIME.exe", std::wstring(L"/expert")));
+  m_server.AddMenuHandler(ID_EIME_OPTIONS, std::bind(execute, dir / L"EIME.exe", std::wstring(L"/options")));
+  m_server.AddMenuHandler(ID_EIME_BACKUP, std::bind(execute, dir / L"EIME.exe", std::wstring(L"/backup")));
   m_server.AddMenuHandler(ID_EIME_STATS, std::bind(execute, dir / L"EIME.exe", std::wstring(L"/stats")));
   m_server.AddMenuHandler(ID_WEASELTRAY_QUIT,
                           [this] { return m_server.Stop() == 0; });

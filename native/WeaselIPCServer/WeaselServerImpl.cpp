@@ -142,7 +142,7 @@ DWORD ServerImpl::OnCommand(WEASEL_IPC_COMMAND uMsg,
 
 int ServerImpl::Start() {
   std::wstring instanceName = L"EIME.Singleton.v1.";
-  instanceName += getUsername();
+  instanceName += getUsername()+EimeInstanceSuffix();
   HANDLE hMutexOneInstance = ::CreateMutex(NULL, FALSE, instanceName.c_str());
   bool areYouOK = (::GetLastError() == ERROR_ALREADY_EXISTS ||
                    ::GetLastError() == ERROR_ACCESS_DENIED);

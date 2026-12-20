@@ -115,7 +115,7 @@ BOOL WeaselTSF::_IsKeyboardDisabled() {
       VARIANT var;
       if (pCompartmentDisabled->GetValue(&var) == S_OK) {
         if (var.vt == VT_I4)  // Even VT_EMPTY, GetValue() can succeed
-          fDisabled = (BOOL)var.lVal;
+          fDisabled = fDisabled || (BOOL)var.lVal;
       }
       pCompartmentDisabled->Release();
     }
@@ -126,7 +126,7 @@ BOOL WeaselTSF::_IsKeyboardDisabled() {
       VARIANT var;
       if (pCompartmentEmptyContext->GetValue(&var) == S_OK) {
         if (var.vt == VT_I4)  // Even VT_EMPTY, GetValue() can succeed
-          fDisabled = (BOOL)var.lVal;
+          fDisabled = fDisabled || (BOOL)var.lVal;
       }
       pCompartmentEmptyContext->Release();
     }

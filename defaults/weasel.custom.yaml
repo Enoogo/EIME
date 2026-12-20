@@ -3,3 +3,4 @@ patch:
   style/horizontal: false
   style/font_point: 18
   style/label_font_point: 16
+  style/display_tray_icon: true

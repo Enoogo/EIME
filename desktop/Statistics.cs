@@ -33,6 +33,23 @@ sealed partial class Studio {
     static object[][] Rows(Series s) {
         return s.Select(p=>new object[]{p.Key,p.Value[0],p.Value[1]}).ToArray();
     }
+    object Today() {
+        // The overview never needs the full minute history or timestamp files.
+        string day=DateTime.Now.ToString("yyyyMMdd",CultureInfo.InvariantCulture);
+        long words=0,keys=0;
+        foreach(string file in new[]{At("stats","history.tsv"),At("stats",day.Substring(0,6)+".counts")}) {
+            foreach(string line in Lines(file)) {
+                if(!line.StartsWith(day,StringComparison.Ordinal))continue;
+                string[] fields=line.Split(' ');
+                long w,k,r=0;
+                if((fields.Length!=3 && fields.Length!=4) ||
+                    !long.TryParse(fields[1],out w) || !long.TryParse(fields[2],out k) ||
+                    (fields.Length==4 && !long.TryParse(fields[3],out r)))continue;
+                words+=w;keys+=k-r;
+            }
+        }
+        return new {today=day,words=words,keys=keys};
+    }
     object ReadStats() {
         var days=new Series();
         var mins=new Series();
@@ -78,6 +95,22 @@ sealed partial class Studio {
         foreach(var p in mins) Add(fallback,p.Key.Substring(0,8),p.Value[0],p.Value[1]);
         foreach(var p in fallback) if(!days.ContainsKey(p.Key)) days[p.Key]=p.Value;
     }
+    async Task<object> ReplaceLegacy(Dictionary<string,string> update) {
+        using(var exclusive=new FileStream(At(".write.lock"),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)) {
+            var before=update.ToDictionary(item=>item.Key,item=>Read(At("stats",item.Key)));
+            Exception failure=null;
+            try {
+                foreach(var item in update) Atomic(At("stats",item.Key),item.Value);
+                await Deploy();
+            } catch(Exception e) {failure=e;}
+            if(failure!=null) {
+                foreach(var item in before) Atomic(At("stats",item.Key),item.Value);
+                try {await Deploy();} catch {throw new Exception("已恢复旧统计快照，请手动重新部署。");}
+                throw new Exception("旧统计导入失败，已撤销更改。"+failure.Message);
+            }
+        }
+        return State();
+    }
     async Task<object> ChooseLegacy() {
         string source;
         using(var pick=new FolderBrowserDialog{Description="选择旧的 Rime-input-count 统计文件夹。仅从这个目录读取数据。",ShowNewFolderButton=false}) {
@@ -90,63 +123,9 @@ sealed partial class Studio {
         if(d.Count==0) throw new Exception("没有找到有效日汇总或分钟记录。");
         if(MessageBox.Show(this,"将导入 "+d.Count+" 天、"+m.Count+" 个分钟点。\n这会替换上一次导入的统计快照，保留 EIME 自己的记录。\n同时关联所选文件夹，以便在图表中只读查看旧按键明细。继续吗？",
             "导入旧统计",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK) return null;
-        Atomic(At("stats","history.tsv"),Serialize(d));
-        Atomic(At("stats","minutes.tsv"),Serialize(m));
-        Atomic(At("stats","legacy.path"),source);
-        await Deploy();
-        return State();
-    }
-    object Detail(Map p) {
-        DateTime first,last;
-        if(!DateTime.TryParseExact(Get(p,"d1"),"yyyyMMdd",CultureInfo.InvariantCulture,DateTimeStyles.None,out first) ||
-           !DateTime.TryParseExact(Get(p,"d2"),"yyyyMMdd",CultureInfo.InvariantCulture,DateTimeStyles.None,out last) ||
-           last<first || last>first.AddDays(365)) throw new ArgumentException("日期范围无效");
-        int m1=Convert.ToInt32(p["m1"]),m2=Convert.ToInt32(p["m2"]);
-        bool open=Get(p,"action")=="open";
-        string root=Read(At("stats","legacy.path")).Trim();
-        var data=new List<object>();
-        int length=0;
-        var stamps=new Dictionary<string,StringBuilder>();
-        string from=first.ToString("yyyyMMdd"),to=last.ToString("yyyyMMdd");
-        for(var month=first.Date.AddDays(1-first.Day);month<=last;month=month.AddMonths(1)) {
-            foreach(string row in Lines(At("stats",month.ToString("yyyyMM")+".times"))) {
-                if(row.Length!=17 || row.Any(c=>c<'0'||c>'9')) continue;
-                var day=row.Substring(0,8);
-                if(String.CompareOrdinal(day,from)<0 || String.CompareOrdinal(day,to)>0)continue;
-                int minute=int.Parse(row.Substring(8,2))*60+int.Parse(row.Substring(10,2));
-                if(minute<m1 || minute>m2) continue;
-                if(!stamps.ContainsKey(day)) stamps[day]=new StringBuilder("编码增长时间（不含内容）\r\n");
-                stamps[day].Append(row.Substring(8,2)+":"+row.Substring(10,2)+":"+row.Substring(12,2)+"."+row.Substring(14,3)+"  ");
-                length+=14;
-                if(length>=1500000) break;
-            }
-        }
-        for(var date=first;date<=last;date=date.AddDays(1)) {
-            string day=date.ToString("yyyyMMdd");
-            var b=new StringBuilder();
-            if(root.Length>0 && !root.StartsWith(@"\\") && Path.IsPathRooted(root)) {
-                bool found=false;
-                foreach(var line in Lines(Path.Combine(root,"keylog",day+".txt"))) {
-                    if(line.Length<4 || !Regex.IsMatch(line,@"^\d{4}")) continue;
-                    int minute=int.Parse(line.Substring(0,2))*60+int.Parse(line.Substring(2,2));
-                    if(minute>=m1 && minute<=m2) found=true;
-                    if(!found || (!open && minute>m2))continue;
-                    b.AppendLine(line);length+=line.Length;
-                    if(length>=2000000){ b.AppendLine("已达到显示上限，请缩小时间范围。");break;}
-                }
-            }
-            if(stamps.ContainsKey(day)) b.Append(stamps[day]);
-            if(b.Length==0) continue;
-            if(open) {
-                string copy=Path.Combine(local,"copies","EIME-"+day+"-"+m1+".txt");
-                Atomic(copy,b.ToString());
-                Process.Start(new ProcessStartInfo(copy){UseShellExecute=true});
-                return new{ok=true};
-            }
-            data.Add(new{day=day,text=b.ToString()});
-            if(length>=2000000)break;
-        }
-        return new{ok=!open,total=data.Count,days=data,reason="no_keys"};
+        return await ReplaceLegacy(new Dictionary<string,string>{
+            {"history.tsv",Serialize(d)},{"minutes.tsv",Serialize(m)},{"legacy.path",source}});
+
     }
 }
 }

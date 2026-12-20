@@ -33,7 +33,7 @@ const expert=[
  ['preedit','预编辑区','composition',{composition:'输入编码',preview:'上屏预览',preview_all:'全部预览'}],
  ['scroll','滚轮翻页',false],['reverse','靠近底部时反向排列',false],['vertical','竖排文字',false],['ltr','竖排从左至右',false],
  ['wrap','竖排自动换行',false],['fullscreen','全屏候选',false],['notify','显示状态提示',true],['notice','提示时长（毫秒）',1200,[0,20000]],
- ['global','不同程序共享中英文状态',false],['tray','额外显示托盘图标',false]]],
+ ['global','不同程序共享中英文状态',false],['tray','显示任务栏 EIME 图标',true,null,'右键打开快捷菜单，双击进入设置。']]],
  ['应用规则与扩展方案',[
  ['englishApps','默认英文的程序','cmd.exe, conhost.exe','area','多个进程名用英文逗号隔开。'],
  ['inlineApps','强制嵌入拼音的程序','firefox.exe','area','示例　firefox.exe, notepad.exe'],
@@ -42,7 +42,9 @@ const expert=[
 const fields=[...base,...expert].flatMap(g=>g[1]);
 const defaults=Object.fromEntries(fields.map(([k,label,v])=>[k,v]));
 function preferences(){
- const p={...defaults,...JSON.parse(state.files['preferences.json']||'{}')};
+ let p={...defaults};
+ try{Object.assign(p,JSON.parse(state.files['preferences.json']||'{}'))}
+ catch{toast('偏好文件无法解析。已使用默认值，可在“数据与备份”恢复。')}
  p.timestamp=!/^keylog_timestamp:\s*false/m.test(state.files['settings.yaml']);
  p.count=state.files['counting.txt'].trim()!=='off';return p;
 }
@@ -121,11 +123,11 @@ function options(hard){
    $('#apply').disabled=!dirty;
  }
  const read=(el)=>{let k=el.dataset.opt;p[k]=el.type==='checkbox'?el.checked:el.type==='number'?+el.value:el.value};
- for(let el of $$('[data-opt]'))el.oninput=()=>{read(el);dirty=true;refresh()};
+ for(let el of $$('[data-opt]'))el.oninput=()=>{read(el);setDirty(true);refresh()};
  $('#reset').onclick=()=>{
    for(let el of $$('[data-opt]')){let k=el.dataset.opt;if(k==='timestamp'||k==='count')continue;
      if(el.type==='checkbox')el.checked=defaults[k];else el.value=defaults[k];read(el)}
-   dirty=true;refresh();toast('本页选项已恢复默认，保存后生效。')
+   setDirty(true);refresh();toast('本页选项已恢复默认，保存后生效。')
  };
  $('#apply').onclick=async()=>{
    const batch=configFiles(p);

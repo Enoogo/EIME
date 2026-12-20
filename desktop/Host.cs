@@ -16,6 +16,7 @@ sealed partial class Studio : Form {
     const string Origin = "https://eime.local/";
     readonly WebView2 view = new WebView2();
     readonly string section;
+    bool unsaved;
     readonly string home = AppDomain.CurrentDomain.BaseDirectory;
     readonly string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EIME");
     readonly string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EIME");
@@ -26,11 +27,14 @@ sealed partial class Studio : Form {
     static void Main(string[] args) {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+#if PREVIEW
+        if(args.Length==1 && args[0]=="/test-stats"){ProbeStats();return;}
+#endif
         Application.Run(new Studio(args));
     }
     Studio(string[] args) {
         string arg = args.Length==0 ? "" : args[0];
-        section = arg=="/dict" ? "dict" : arg=="/stats" ? "stats" : arg=="/expert" ? "expert" : "home";
+        section = arg=="/dict" ? "dict" : arg=="/stats" ? "stats" : arg=="/expert" ? "expert" : arg=="/options" ? "options" : arg=="/backup" ? "backup" : "home";
 #if PREVIEW
         profile=Path.Combine(home,"..","preview","EIME");
         local=Path.Combine(home,"..","preview","local");
@@ -53,7 +57,12 @@ sealed partial class Studio : Form {
         view.DefaultBackgroundColor=BackColor;
         Controls.Add(view);
         Shown+=Ready;
-        FormClosing+=(s,e)=>{if(changing)e.Cancel=true;};
+        FormClosing+=(s,e)=>{
+            if(changing) {e.Cancel=true;return;}
+            if(unsaved && e.CloseReason==CloseReason.UserClosing)
+                e.Cancel=MessageBox.Show(this,"有尚未保存的词库或偏好修改。确认放弃并退出吗？",
+                    "EIME",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes;
+        };
     }
     async void Ready(object sender,EventArgs args) {
         try {
@@ -109,7 +118,9 @@ sealed partial class Studio : Form {
     }
     async Task<object> Dispatch(string op,Map data) {
         switch(op) {
+        case "dirty": unsaved=Convert.ToBoolean(data["value"]);return true;
         case "load": return State();
+        case "today": return await Task.Run(()=>Today());
         case "stats": return await Task.Run(()=>ReadStats());
         case "detail": return await Task.Run(()=>Detail(data));
         case "export": return Export(data);
@@ -130,7 +141,12 @@ sealed partial class Studio : Form {
               case "apply": return await Apply(data);
               case "restore": return await Restore(Get(data,"name"));
               case "rebuild": await Deploy();return State();
+              case "review": return await ReviewSetting(data);
+              case "clearReview": return ClearReview();
               case "legacy": return await ChooseLegacy();
+              case "unlink":
+                Atomic(At("stats","legacy.path"),"");
+                return State();
               case "sync": await Deploy("/sync");return State();
               default: throw new InvalidOperationException("未知操作");
             }

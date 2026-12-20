@@ -16,6 +16,10 @@ jobs:
   smoke:
     runs-on: windows-2025
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        install: [clean, upgrade]
     steps:
       - name: Get exact public release and verify integrity
         shell: pwsh
@@ -29,6 +33,17 @@ jobs:
           Invoke-WebRequest "$root/EIME-$ver-Windows-x64-Setup.exe" -OutFile setup.exe
           if ((Get-FileHash setup.exe).Hash -ne $env:EXPECTED) { throw 'Digest mismatch' }
           Write-Output "Verified SHA256 $env:EXPECTED"
+      - name: Prepare previous version and local fixture
+        if: matrix.install == 'upgrade'
+        shell: pwsh
+        run: |
+          $url="https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.0.1/EIME-1.0.1-Windows-x64-Setup.exe"
+          Invoke-WebRequest $url -OutFile baseline.exe
+          if ((Get-FileHash baseline.exe).Hash -ne '439c563d3c281e2f3c0f0b0c5b2e3a324946513497946d4ec91e56f94e636f16') { throw 'Baseline checksum mismatch' }
+          $p=Start-Process -FilePath .\baseline.exe -ArgumentList '/S' -WindowStyle Hidden -PassThru
+          if (!$p.WaitForExit(180000) -or $p.ExitCode -ne 0) { throw 'Previous version failed' }
+          Add-Content -LiteralPath "$env:APPDATA\EIME\custom_phrase.txt" -Value "UpgradeProbe`tupgradeprobe`t10000" -Encoding utf8
+          Start-Sleep -Seconds 2
       - name: Install on the disposable runner
         shell: pwsh
         env:
@@ -70,6 +85,9 @@ jobs:
           $p=Start-Process -FilePath "$bin\EimeDeploy.exe" -ArgumentList '/quiet' -Wait -PassThru -WindowStyle Hidden
           if ($p.ExitCode -ne 0) { throw "Live deployment failed $($p.ExitCode)" }
           Get-Process EimeServer -ErrorAction Stop | Select-Object Name,WorkingSet64
+          $expected=Join-Path $bin 'EimeServer.exe'
+          if ((Get-Process EimeServer).Path -ne $expected) { throw 'Unexpected server version' }
+          if ('${{ matrix.install }}' -eq 'upgrade' -and !(Select-String -Path "$env:APPDATA\EIME\custom_phrase.txt" -SimpleMatch 'UpgradeProbe')) { throw 'Custom phrase lost' }
           Write-Output 'Installation and redeploy succeeded'
       - name: Uninstall and confirm profile retention
         if: always()
@@ -88,4 +106,5 @@ jobs:
             $base.Dispose()
           }
           if (!(Test-Path "$env:APPDATA\EIME\custom_phrase.txt")) { throw 'User data missing' }
+          if (Get-Process EimeServer -ErrorAction SilentlyContinue) { throw 'Stale service' }
           Write-Output 'Uninstalled. User data retained.'

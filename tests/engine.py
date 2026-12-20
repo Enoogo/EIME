@@ -5,6 +5,15 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'build'))
 from native import OUT,APP,setup,run
 
+def isolated(app):
+    """Never attach a probe to a daily-use service, including earlier EIME builds."""
+    import uuid
+    for name in ['EimeServer.exe','EimeDeploy.exe']:
+        blob=(app/name).read_bytes()
+        if 'EIME_TEST_SESSION'.encode('utf-16le') not in blob:
+            raise RuntimeError('This binary lacks session isolation: '+name)
+    os.environ['EIME_TEST_SESSION']=uuid.uuid4().hex
+
 def probe(arch):
     work=OUT/arch
     env=setup(arch)
@@ -17,9 +26,7 @@ def probe(arch):
     return dest
 
 def engine(app=APP):
-    # Avoid connecting to another installation or existing EIME session.
-    if b'EimeServer.exe' in subprocess.check_output(['tasklist','/FI','IMAGENAME eq EimeServer.exe']):
-        raise RuntimeError('An EIME session is active. Tests must run in a separate Windows session.')
+    isolated(app)
     import uuid
     folder=OUT/('smoke-'+uuid.uuid4().hex[:8])
     folder.mkdir()

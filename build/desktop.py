@@ -15,7 +15,7 @@ def desktop(preview=False):
     files=list(Path('desktop').glob('*.cs'))+[OUT/'Version.cs']
     args=['/target:winexe','/out:out\\app\\EIME.exe']
     if preview:
-        files.append('tests\\Preview.cs')
+        files.extend(['tests\\Preview.cs','tests\\StatsProbe.cs'])
         args=['/target:exe','/define:PREVIEW','/out:out\\app\\Preview.exe']
         shutil.copyfile('tests/preview.js','out/app/preview.js')
     libs=[WV/'lib/net462'/('Microsoft.Web.WebView2.'+a+'.dll') for a in ['Core','WinForms']]
@@ -23,7 +23,7 @@ def desktop(preview=False):
         shutil.copyfile(path,APP/path.name)
     run([CSC,'/nologo','/utf8output','/platform:x64','/optimize+','/codepage:65001','/win32manifest:desktop\\app.manifest',
          '/win32icon:'+str(icon),*args,*['/r:'+str(p) for p in libs],'/r:System.Windows.Forms.dll',
-         '/r:System.Drawing.dll','/r:System.Web.Extensions.dll','/r:System.Core.dll','/r:System.dll',*files])
+         '/r:System.Drawing.dll','/r:System.Security.dll','/r:System.Web.Extensions.dll','/r:System.Core.dll','/r:System.dll',*files])
     for name in ('ui','defaults','licenses'):
         shutil.copytree(ROOT/name,APP/name,dirs_exist_ok=True)
     shutil.copyfile(ROOT/'LICENSE',APP/'LICENSE.txt')

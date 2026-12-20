@@ -17,14 +17,21 @@ window.drawUsage=function(){
     tt.style.display = 'block';
     move(e);
   }
-  function show(el, e){
-    var w = el.getAttribute('data-w'), k = el.getAttribute('data-k');
-    var wd = el.getAttribute('data-wd');            // 时间后面跟星期简称（Mon/Tue…）
-    var extra = (w === '0' && k === '0') ? '<div class="tt-empty">这段时间你一个字没打</div>' : '';
-    showRaw('<div class="tt-time">'+el.getAttribute('data-label')+(wd ? ' ' + wd : '')+'</div>'
-      + '<div class="tt-row"><span class="tt-sw"></span>上屏字数<b>'+w+'</b></div>'
-      + '<div class="tt-row"><span class="tt-sk"></span>按键次数<b>'+k+'</b></div>'
-      + extra, e);
+  function statTiles(el){
+    return '<div class="point-metrics">'+
+      '<div class="point-words"><span><i>edit_note</i>上屏字数</span><strong>'+esc(el.dataset.w)+'</strong> 字</div>'+
+      '<div class="point-keys"><span><i>keyboard</i>按键次数</span><strong>'+esc(el.dataset.k)+'</strong> 次</div></div>';
+  }
+  function pointTitle(el){
+    const day={Mon:'周一',Tue:'周二',Wed:'周三',Thu:'周四',Fri:'周五',Sat:'周六',Sun:'周日'};
+    const end=Number(el.dataset.km2);
+    const suffix=el.dataset.km1!==undefined && el.dataset.km1!==el.dataset.km2
+        ? ' – '+String(Math.floor(end/60)).padStart(2,'0')+':'+String(end%60).padStart(2,'0') : '';
+    return el.dataset.label+suffix+'  '+(day[el.dataset.wd]||'');
+  }
+  function show(el,e){
+    showRaw('<div class="tt-time"><i>schedule</i>'+esc(pointTitle(el))+'</div>'+
+      statTiles(el)+'<div class="tt-hint">单击查看按键明细</div>',e);
   }
   function move(e){
     if(!tt) return;
@@ -32,8 +39,8 @@ window.drawUsage=function(){
     var r = tt.getBoundingClientRect();
     if (x + r.width > window.innerWidth - 8) x = e.clientX - r.width - 16;
     if (y + r.height > window.innerHeight - 8) y = e.clientY - r.height - 16;
-    tt.style.left = x + 'px';
-    tt.style.top = y + 'px';
+    tt.style.left = Math.max(8,x) + 'px';
+    tt.style.top = Math.max(8,y) + 'px';
   }
   function hide(){ if(tt) tt.style.display = 'none'; }
   function isHit(t){ return t && t.getAttribute && t.getAttribute('class') === 'hit'; }
@@ -63,8 +70,10 @@ window.drawUsage=function(){
   var klBody = document.getElementById('klPanelBody');
   var klTitle = document.getElementById('klPanelTitle');
   function klOpen(){ if (klPanel) klPanel.className = 'klpanel show'; }
-  function klClose(){ if (klPanel) klPanel.className = 'klpanel'; }
+  let requestSequence=0;
+  function klClose(){ requestSequence++; ttPinned=false;hide();klBody.replaceChildren(); if (klPanel) klPanel.className = 'klpanel'; }
   function klSet(title, note, text){
+    requestSequence++;
     if (klTitle) klTitle.textContent = title || '输入明细';
     if (!klBody) return;
     klBody.innerHTML = '';
@@ -113,7 +122,7 @@ window.drawUsage=function(){
     }
     function onUp(){ drag = null; }
     if (hd) hd.addEventListener('mousedown', function(e){
-      if (e.target && e.target.id === 'klPanelClose') return;   // ×按钮不触发移动
+      if (e.target?.closest('button')) return;   // ×按钮不触发移动
       start(e, 'move');
     });
     if (hd) hd.addEventListener('touchstart', function(e){ start(e, 'move'); }, { passive: false });
@@ -124,38 +133,83 @@ window.drawUsage=function(){
     document.addEventListener('touchmove', onMove, { passive: false });
     document.addEventListener('touchend', onUp);
   })();
-  // 单击：把该分钟/该组距内对应的明细显示在右侧面板里（原样提取 txt 对应行）
-  function klShowKeys(el, e){
-    if (!tt) return;
-    var r = klRange(el);
-    if (!r) return;                      // 两种聚合都有定位信息：分钟点=日期+分钟区间，天点=起止日期
-    ttPinned = true;
-    show(el, e);
-    var t = el.getAttribute('data-label');
-    klSet(t, '<i>加载中…</i>', '');
-    klGet('/keys' + klQuery(r), function(j){
-      if (!j || !j.ok){ klSet(t, '<i>' + esc(KL_HINT) + '</i>', ''); return; }
-      if (!j.total){ klSet(t, '<i>该时段无明细记录</i>', ''); return; }
-      var out = [];
-      for (var i = 0; i < j.days.length; i++){
-        if (j.days.length > 1) out.push('【' + j.days[i].day + '】');
-        out.push(j.days[i].text);
+  function notice(target,text){
+    const p=document.createElement('p');p.className='point-note';p.textContent=text;target.appendChild(p);
+  }
+  function fillKeys(target,packet,kind){
+    target.replaceChildren();
+    if(!packet?.ok){notice(target,KL_HINT);return}
+    if(!packet.total)notice(target,kind==='times'?'该时段未保存毫秒时间戳。':
+      packet.unreadable?'无法在此 Windows 账户读取受保护的记录。':
+      '该时段没有保存按键信息。可在统计页上方开启中文选词明细，或导入旧统计关联已有记录。');
+    const timeline=document.createElement('div');timeline.className='timeline';
+    let total=0;
+    for(const day of packet.days){
+      if(packet.days.length>1){
+        const date=document.createElement('div');
+        date.className='point-date'; date.textContent=day.day.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');timeline.append(date);
       }
-      klSet(t, '', out.join('\n'));
+      if(kind==='times'){
+        const stamp=document.createElement('div'); stamp.className='point-times';
+        stamp.textContent=[...day.legacy,...day.rows].join('  ');timeline.append(stamp);continue;
+      }
+      const buckets=new Map();
+      for(const record of day.rows) {
+        const [slot,code,selection]=record.split('\t');
+        if(!buckets.has(slot))buckets.set(slot,[]);
+        buckets.get(slot).push([code,selection]);
+      }
+      for(const row of day.legacy){
+        const slot=row.slice(0,4);
+        if(!buckets.has(slot))buckets.set(slot,[]);
+        buckets.get(slot).push([row.slice(4).trim(),null]);
+      }
+      for(const slot of [...buckets.keys()].sort()){
+        const node=document.createElement('div');node.className='minute-row';
+        const label=document.createElement('time');label.textContent=slot.slice(0,2)+':'+slot.slice(2,4);
+        const content=document.createElement('div');content.className='choices';
+        for(const [code,key] of buckets.get(slot)){
+          const group=document.createElement('div');group.className=key?'key-group':'old-keys';
+          if(!key){group.textContent=code}
+          else{
+            const chars=document.createElement('span');chars.textContent=code;chars.className='syllables';
+            const press=document.createElement('kbd');press.textContent=key==='Space'?'空格':key;
+            group.append(chars,press);
+          }
+          content.append(group);total++;
+        }
+        node.append(label,content);timeline.append(node);
+      }
+    }
+    target.append(timeline);
+    if(packet.truncated)notice(target,'明细过多，仅显示前一部分。缩小日期范围或选择分钟视图可继续查看。');
+    if(kind!=='times' && total)notice(target,'显示已保存的拼音与选词键，或旧目录的原始明细。按键次数按编码增长计算。');
+  }
+  function klShowKeys(el,e){
+    const range=klRange(el); if(!range)return;
+    hide();ttPinned=false;
+    const ticket=++requestSequence;
+    klTitle.textContent=pointTitle(el);
+    klBody.innerHTML=statTiles(el)+
+      '<div class="point-head"><h3>按键明细</h3><small>按分钟排列</small></div>'+
+      '<div id="recordedKeys"><p class="point-note">正在读取本机记录…</p></div>'+
+      '<details class="timing-detail"><summary><i>schedule</i>毫秒时间戳<i>expand_more</i></summary><div id="recordedTimes"></div></details>';
+    klBody.scrollTop=0;klOpen();
+    const keys=klBody.querySelector('#recordedKeys'),times=klBody.querySelector('#recordedTimes');
+    klGet('/keys'+klQuery(range),j=>{if(ticket===requestSequence)fillKeys(keys,j,'keys')});
+    const advanced=klBody.querySelector('details');
+    advanced.ontoggle=()=>{
+      if(!advanced.open||advanced.dataset.loaded)return;
+      advanced.dataset.loaded='true';notice(times,'正在读取精确时间…');
+      klGet('/times'+klQuery(range),j=>{if(ticket===requestSequence)fillKeys(times,j,'times')});
+    };
+  }
+  function klOpenCopy(el,e){
+    const range=klRange(el);if(!range)return;
+    klGet('/open'+klQuery(range),j=>{
+      if(!j?.ok)parent.toast(j?.reason==='no_keys'?'没有可打开的旧明细。EIME 选词记录仅在窗口内查看。':KL_HINT);
     });
   }
-  // 双击：复制当天 txt、删掉对应行之前的所有内容、清掉旧副本、系统默认程序打开新副本
-  // （新副本第一行就是对应行 = 自动跳到那一行）
-  function klOpenCopy(el, e){
-    var r = klRange(el);
-    if (!r) return;
-    klGet('/open' + klQuery(r), function(j){
-      if (j && j.ok) return;             // 副本已被默认程序打开，这就是结果
-      klSet(el.getAttribute('data-label'), '<i>'
-        + esc(j && j.reason === 'no_keys' ? '该时段无明细记录，未创建副本' : KL_HINT) + '</i>', '');
-    });
-  }
-
   document.addEventListener('mouseover', function(e){
     if (ttPinned) return;
     if (isHit(e.target)) show(e.target, e);
@@ -1221,6 +1275,7 @@ window.drawUsage=function(){
     for (var ri = 0; ri < radios.length; ri++){
       (function(rd){
         rd.addEventListener('change', function(){
+          klClose();
           setTimeout(function(){
             if (chkOn('s-min')) applyBm(); else applyDagg();
           }, 0);
@@ -1228,7 +1283,7 @@ window.drawUsage=function(){
       })(radios[ri]);
     }
     renderActive();
-    window.refreshRange=()=>{ LASTSIG={};YKEY={};HSTAT.mode=null;renderActive(); };
+    window.refreshRange=()=>{ klClose();LASTSIG={};YKEY={};HSTAT.mode=null;HKEY="";HPREV=null;renderActive(); };
   } catch (err) {
     document.getElementById('messageRange').textContent=err.message; throw err;
   }

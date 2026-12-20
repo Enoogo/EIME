@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <WeaselIPC.h>
+#include <resource.h>
 #include <chrono>
 #include <algorithm>
 #include <iostream>
@@ -12,6 +13,15 @@ int main(int argc,char** argv) {
   if(!client.Connect()) return 2;
   client.StartSession();
   if(!client.Echo()) return 3;
+  if(argc>1 && std::string(argv[1])=="menu"){
+    for(auto id : {ID_WEASELTRAY_SETTINGS,ID_WEASELTRAY_DICT_MANAGEMENT,ID_EIME_STATS,
+                   ID_EIME_EXPERT,ID_EIME_OPTIONS,ID_EIME_BACKUP}){
+      client.TrayCommand(id);
+      Sleep(300);
+    }
+    client.EndSession();
+    return 0;
+  }
   auto key=[&](unsigned code) {
     client.ProcessKeyEvent(weasel::KeyEvent(code,0));
     std::wstring result;
@@ -35,18 +45,27 @@ int main(int argc,char** argv) {
   };
   bool ok=check(type("nihao"),L"你好");
   ok=check(key(' '),L"commit=你好") && ok;
+  if(argc>1 && std::string(argv[1])=="disabled"){
+    bool gone=type("ii").find(L"今日：")==std::wstring::npos;
+    client.EndSession();
+    return gone && ok ? 0 : 5;
+  }
   ok=check(type("ii"),L"今日：") && ok;
   key(0xff1b);
   ok=check(type("eime"),L"Enoogo IME") && ok;
   key(0xff1b);
   ok=check(type("dui"),L"√") && ok;
   key(0xff1b);
+  if(argc>1 && std::string(argv[1])=="review") {
+    type("ceshi"); ok=check(key('1'),L"commit=测试") && ok;
+    type("cancel");key(0xff1b);
+  }
   if(argc>1 && std::string(argv[1])=="custom") {
     ok=check(type("eimetest"),L"EIME 测试短语") && ok;
     key(0xff1b);
     ok=check(type("chunrilaixin"),L"春日来信") && ok;
     key(0xff1b);
-  } else if(argc>1) {
+  } else if(argc>1 && std::string(argv[1])=="benchmark") {
     std::vector<double> times;
     for(int i=0;i<100;++i) for(auto c:std::string("nihao ")){
       auto now=std::chrono::steady_clock::now();

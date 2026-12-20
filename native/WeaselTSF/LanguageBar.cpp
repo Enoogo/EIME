@@ -189,7 +189,10 @@ STDAPI CLangBarItemButton::OnClick(TfLBIClick click,
 }
 
 STDAPI CLangBarItemButton::InitMenu(ITfMenu* pMenu) {
-  HMENU menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(IDR_MENU_POPUP));
+  const LANGID lang=get_language_id();
+  const int id=lang==TEXTSERVICE_LANGID_HANS?IDR_MENU_POPUP_HANS:
+               lang==TEXTSERVICE_LANGID_HANT?IDR_MENU_POPUP_HANT:IDR_MENU_POPUP;
+  HMENU menu = LoadMenuW(g_hInst, MAKEINTRESOURCE(id));
   HMENU popupMenu = GetSubMenu(menu, 0);
   HMENU2ITfMenu(popupMenu, pMenu);
   DestroyMenu(menu);

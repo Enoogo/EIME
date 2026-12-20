@@ -39,6 +39,4 @@
 #endif
 #endif
 
-#ifndef ID_EIME_STATS
-#define ID_EIME_STATS 40017
-#endif
+#include "../include/resource.h"

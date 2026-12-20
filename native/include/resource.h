@@ -41,4 +41,7 @@
 
 #ifndef ID_EIME_STATS
 #define ID_EIME_STATS 40017
+#define ID_EIME_EXPERT 40018
+#define ID_EIME_OPTIONS 40019
+#define ID_EIME_BACKUP 40020
 #endif

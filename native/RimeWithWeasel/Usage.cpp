@@ -1,4 +1,5 @@
-// EIME counters run on the serialized request path. The writer gets numbers only.
+// Aggregate counters are separate from the optional, per-user protected history
+// of accepted Chinese compositions. Never persist submitted text or raw input events.
 #include "stdafx.h"
 #include "Usage.h"
 #include <condition_variable>
@@ -10,6 +11,8 @@
 #include <sstream>
 #include <unordered_map>
 #include <memory>
+#include <wincrypt.h>
+#pragma comment(lib,"crypt32.lib")
 
 namespace usage {
 namespace {
@@ -20,6 +23,7 @@ struct Totals { Count words=0, keys=0; };
 struct Batch {
   Count words=0, keys=0, rollback=0;
   vector<unsigned> times;
+  string selections;
 };
 struct Tick {
   Count slot;
@@ -38,7 +42,35 @@ string formatted(Count v) {
   out<<fixed<<setprecision(2)<<((v/(v<10000?10:100))/100.0)<<(v<10000?"千":"万");
   return out.str();
 }
-struct Session {size_t previous=0; int firstI=0;};
+struct Session {
+  size_t previous=0;
+  int firstI=0;
+  string selection;
+};
+
+// The detail record is the verified Rime composition of an accepted Chinese
+// candidate. No English passthrough, uncommitted edits or OS key stream.
+bool chineseCandidate(const char* utf8) {
+  wchar_t text[256]{};
+  int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,utf8,-1,text,256);
+  if(n<=1) return false;
+  for(int j=0;j<n-1;j++)
+    if(text[j]<0x3400 || text[j]>0x9fff) return false;
+  return true;
+}
+void saveSelections(const fs::path& dest,Count slot,const string& data) {
+  DATA_BLOB plain{DWORD(data.size()),(BYTE*)data.data()},protectedData{};
+  if(!CryptProtectData(&plain,L"EIME composition",nullptr,nullptr,nullptr,
+                       CRYPTPROTECT_UI_FORBIDDEN,&protectedData)) return;
+  DWORD size=0;
+  DWORD flags=CRYPT_STRING_BASE64|CRYPT_STRING_NOCRLF;
+  if(CryptBinaryToStringA(protectedData.pbData,protectedData.cbData,flags,nullptr,&size)) {
+    vector<char> chars(size);
+    if(CryptBinaryToStringA(protectedData.pbData,protectedData.cbData,flags,chars.data(),&size))
+      ofstream(dest,ios::app)<<slot<<' '<<chars.data()<<'\n';
+  }
+  LocalFree(protectedData.pbData);
+}
 struct Usage {
   fs::path path;
   map<int,Totals> daily;
@@ -48,6 +80,7 @@ struct Usage {
   condition_variable wake;
   bool finishing=false;
   bool timestamps=true;
+  bool review=false;
   bool enabled=true;
   map<Count,Batch> pending;
   thread writer;
@@ -58,6 +91,8 @@ struct Usage {
     while (getline(settings,line)) {
       if (line=="keylog_timestamp: false") timestamps=false;
     }
+    ifstream consent(profile/"composition-review.txt");
+    review=getline(consent,line) && line=="enabled";
     ifstream prefs(profile/"counting.txt");
     if (getline(prefs,line) && line=="off") enabled=false;
     if (!enabled) return;
@@ -86,11 +121,12 @@ struct Usage {
     auto& d=daily[day]; d.words+=w; d.keys+=k;
     total.words+=w; total.keys+=k;
   }
-  void record(Tick tick, Count w, Count k, Count r=0) {
+  void record(Tick tick, Count w, Count k, Count r=0, const string& selection={}) {
     add(tick.day(),w,k-r);
     lock_guard<mutex> guard(lock);
     auto& b=pending[tick.slot];
     b.words+=w; b.keys+=k; b.rollback+=r;
+    if (!selection.empty() && b.selections.size()<16384) b.selections+=selection+'\n';
     if (k && timestamps && b.times.size()<20000) b.times.push_back(tick.stamp);
     if (pending.size()==1 && b.words==w && b.keys==k && b.rollback==r) wake.notify_one();
   }
@@ -114,6 +150,7 @@ struct Usage {
           dest.words+=b.words; dest.keys+=b.keys; dest.rollback+=b.rollback;
           continue;
         }
+        if (!b.selections.empty()) saveSelections(path/(month+".pinyin"),minute,b.selections);
         if (!b.times.empty()) {
           ofstream time(path/(month+".times"),ios::app);
           for(auto stamp:b.times)
@@ -128,6 +165,15 @@ struct Usage {
     const char* raw=api->get_input(sid);
     auto& s=sessions[sid];
     s.previous=raw?strlen(raw):0;
+    s.selection.clear();
+    if (review && (key==' ' || (key>='0' && key<='9')) &&
+        s.previous>0 && s.previous<=96 && strcmp(raw,"ii") &&
+        strspn(raw,"abcdefghijklmnopqrstuvwxyz'")==s.previous &&
+        !api->get_option(sid,"ascii_mode")) {
+      char schema[64]{};
+      if(api->get_current_schema(sid,schema,sizeof(schema)) && !strcmp(schema,"luna_pinyin_simp"))
+        s.selection=string(raw)+"\t"+(key==' '?"Space":string(1,char(key)));
+    }
     if (key!='i' || s.previous!=1 || raw[0]!='i') return;
     auto now=Tick().day();
     auto d=daily[now];
@@ -168,11 +214,15 @@ void before(RimeApi* api,RimeSessionId sid,int key) {
 void after(RimeApi* api,RimeSessionId sid) {
   if (active && active->enabled) active->update(api,sid);
 }
-void committed(const char* utf8) {
+void committed(RimeSessionId sid, const char* utf8) {
   if (!active || !active->enabled || !utf8 || !*utf8) return;
   if (!strcmp(utf8,"ii") || !strncmp(utf8,"今日：",strlen("今日：")) && strstr(utf8," | 总计：")) return;
   Count length=0;
   for (auto p=(const unsigned char*)utf8; *p; ++p) if ((*p&0xc0)!=0x80) ++length;
-  active->record(Tick(),length,0);
+  auto& selection=active->sessions[sid].selection;
+  if (active->review && !selection.empty() && chineseCandidate(utf8))
+    active->record(Tick(),length,0,0,selection);
+  else active->record(Tick(),length,0);
+  selection.clear();
 }
 }

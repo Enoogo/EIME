@@ -5,7 +5,7 @@
 // nasty
 #include <resource.h>
 
-static UINT mode_icon[] = {IDI_ZH, IDI_ZH, IDI_EN, IDI_RELOAD};
+static UINT mode_icon[] = {IDI_WEASEL, IDI_WEASEL, IDI_WEASEL, IDI_RELOAD};
 static const WCHAR* mode_label[] = {NULL, /*L"中文"*/ NULL, /*L"西文"*/ NULL,
                                     L"Under maintenance"};
 
@@ -22,10 +22,10 @@ void WeaselTrayIcon::CustomizeMenu(HMENU hMenu) {}
 BOOL WeaselTrayIcon::Create(HWND hTargetWnd) {
   HMODULE hModule = GetModuleHandle(NULL);
   CIcon icon;
-  icon.LoadIconW(IDI_ZH);
+  icon.LoadIconW(IDI_WEASEL);
   BOOL bRet =
       CSystemTray::Create(hModule, NULL, WM_WEASEL_TRAY_NOTIFY,
-                          get_weasel_ime_name().c_str(), icon, IDR_MENU_POPUP);
+                          L"EIME · 右键打开菜单，双击进入设置", icon, IDR_MENU_POPUP);
   if (hTargetWnd) {
     SetTargetWnd(hTargetWnd);
   }
@@ -51,18 +51,13 @@ void WeaselTrayIcon::Refresh() {
   WeaselTrayMode mode = m_status.disabled     ? DISABLED
                         : m_status.ascii_mode ? ASCII
                                               : ZHUNG;
-  /* change icon, when
-          1,mode changed
-          2,icon changed
-          3,both m_schema_zhung_icon and m_style.current_zhung_icon empty(for
-     initialize) 4,both m_schema_ascii_icon and m_style.current_ascii_icon
-     empty(for initialize)
-  */
+  // Avoid a shell icon update for every composition when icons are unchanged.
   if (mode != m_mode || m_schema_zhung_icon != m_style.current_zhung_icon ||
-      (m_schema_zhung_icon.empty() && m_style.current_zhung_icon.empty()) ||
-      m_schema_ascii_icon != m_style.current_ascii_icon ||
-      (m_schema_ascii_icon.empty() && m_style.current_ascii_icon.empty())) {
+      m_schema_ascii_icon != m_style.current_ascii_icon) {
     ShowIcon();
+    SetTooltipText(mode==DISABLED ? L"EIME · 正在部署" :
+                   mode==ASCII ? L"EIME · 英文 · 右键菜单，双击设置" :
+                                 L"EIME · 中文 · 右键菜单，双击设置");
     m_mode = mode;
     m_schema_zhung_icon = m_style.current_zhung_icon;
     m_schema_ascii_icon = m_style.current_ascii_icon;
