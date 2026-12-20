@@ -166,6 +166,17 @@ void RimeWithWeaselHandler::Initialize() {
   LOG(INFO) << "Initializing la rime.";
   rime_api->initialize(NULL);
   usage::start(WeaselUserDataPath());
+  RimeConfig luna = {NULL};
+  m_numeric_punctuation = false;
+  if (rime_api->schema_open("luna_pinyin_simp", &luna)) {
+    Bool enabled = False;
+    char legacy[16]{};
+    if (rime_api->config_get_bool(&luna, "eime/digit", &enabled))
+      m_numeric_punctuation = !!enabled;
+    else if (rime_api->config_get_string(&luna, "punctuator/digit_separators", legacy, sizeof(legacy)))
+      m_numeric_punctuation = !strcmp(legacy, ",.");
+    rime_api->config_close(&luna);
+  }
 #if 0
   if (rime_api->start_maintenance(/*full_check = */ False)) {
     m_disabled = true;
@@ -330,6 +341,28 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
     return FALSE;
   RimeSessionId session_id = to_session_id(ipc_id);
   const bool down = !(keyEvent.mask & ibus::Modifier::RELEASE_MASK);
+  // A candidate number is not a typed digit. Keep this per-session
+  // and independent of counting, ascii_punct and full_shape.
+  auto& state = get_session_status(ipc_id);
+  if (down && m_numeric_punctuation) {
+    int key = keyEvent.keycode;
+    bool previous = state.after_digit;
+    state.after_digit = false;
+    const char* input = rime_api->get_input(session_id);
+    if (!(keyEvent.mask & 0x4d) && (!input || !*input) &&
+        !rime_api->get_option(session_id,"ascii_mode")) {
+      state.after_digit = key >= '0' && key <= '9';
+      if (previous && (key == ',' || key == '.')) {
+        char schema[64]{};
+        if (rime_api->get_current_schema(session_id,schema,sizeof(schema)) &&
+            !strcmp(schema,"luna_pinyin_simp")) {
+          state.separator = char(key);
+          _Respond(ipc_id,eat);
+          return TRUE;
+        }
+      }
+    }
+  }
   if (down) usage::before(rime_api, session_id, keyEvent.keycode);
   Bool handled = rime_api->process_key(session_id, keyEvent.keycode,
                                        expand_ibus_modifier(keyEvent.mask));
@@ -416,6 +449,7 @@ void RimeWithWeaselHandler::FocusIn(DWORD client_caps, WeaselSessionId ipc_id) {
 }
 
 void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
+  if (!m_disabled) get_session_status(ipc_id).after_digit = false;
   DLOG(INFO) << "Focus out: ipc_id = " << ipc_id;
   if (m_ui)
     m_ui->Hide();
@@ -811,6 +845,13 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
 
   SessionStatus& session_status = get_session_status(ipc_id);
   RimeSessionId session_id = session_status.session_id;
+  if (session_status.separator) {
+    std::string single(1,session_status.separator);
+    session_status.separator = 0;
+    actions.insert("commit");
+    messages.push_back("commit="+single+'\n');
+    usage::committed(session_id,single.c_str());
+  }
   RIME_STRUCT(RimeCommit, commit);
   if (rime_api->get_commit(session_id, &commit)) {
     usage::committed(session_id, commit.text);

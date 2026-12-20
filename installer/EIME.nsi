@@ -11,7 +11,6 @@ Target amd64-unicode
 !define KEY "Software\Enoogo\EIME"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Enoogo.EIME"
 !define TIP "0804:{A218723A-736B-5B8A-8092-596A43CC2DDE}{0555284F-9D6B-539A-B851-720B8550AEC7}"
-!define EDGE "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define ROOT "$INSTDIR"
 !define BIN "${ROOT}\v${VERSION}"
 Name "EIME · Enoogo IME"
@@ -35,7 +34,7 @@ VIAddVersionKey "LegalCopyright" "Enoogo and contributors"
 !define MUI_UNICON "..\native\resource\eime.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装 EIME 中文输入法"
-!define MUI_WELCOMEPAGE_TEXT "朙月拼音、个人词库和本机统计。安装后按 Win + 空格即可选择 EIME。$\r$\n$\r$\n可以选择程序安装位置。程序将注册 32 位和 64 位输入组件，并在登录时启动输入服务。已有的小狼毫配置保持独立。$\r$\n$\r$\n默认统计字数、编码增长次数和时间，不保存逐键原文。可以在输入偏好中关闭。若电脑缺少 WebView2，安装程序会从微软获取运行时。"
+!define MUI_WELCOMEPAGE_TEXT "朙月拼音、个人词库和本机统计。安装后按 Win + 空格即可选择 EIME。$\r$\n$\r$\n可以选择程序安装位置。程序将注册 32 位和 64 位输入组件，并在登录时启动输入服务。已有的小狼毫配置保持独立。$\r$\n$\r$\n默认统计字数、编码增长次数和时间，不保存逐键原文。可以在输入偏好中关闭。"
 !define MUI_WELCOMEPAGE_TITLE_3LINES
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE"
@@ -128,7 +127,7 @@ Section "EIME"
     ${If} $5 != "${BIN}\Eimex86.dll"
     ${OrIf} $6 != "${BIN}\Eimex64.dll"
     ${OrIf} $7 != "${VERSION}"
-      MessageBox MB_ICONSTOP "未能完成系统注册。请检查管理员授权、WebView2 安装状态及输入组件后重试。" /SD IDOK
+      MessageBox MB_ICONSTOP "未能完成系统注册。请检查管理员授权及输入组件后重试。" /SD IDOK
       SetErrorLevel 11
       Abort
     ${EndIf}
@@ -152,21 +151,6 @@ Section "EIME"
     DetailPrint "EIME 已就绪。"
   ${Else}
     SetShellVarContext all
-    SetRegView 32
-    ReadRegStr $3 HKLM "${EDGE}" "pv"
-    ${If} $3 == ""
-      ReadRegStr $3 HKCU "${EDGE}" "pv"
-    ${EndIf}
-    ${If} $3 == ""
-      InitPluginsDir
-      SetOutPath "$PLUGINSDIR"
-      File "..\tools\MicrosoftEdgeWebview2Setup.exe"
-      ExecWait '"$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe" /silent /install' $3
-      ${If} $3 != 0
-        SetErrorLevel 13
-        Quit
-      ${EndIf}
-    ${EndIf}
     SetRegView 64
     StrCpy $9 25
     ClearErrors
@@ -216,6 +200,13 @@ Section "EIME"
     CreateShortCut "$SMPROGRAMS\EIME\重新部署.lnk" "${BIN}\EimeDeploy.exe" "/deploy"
     CreateShortCut "$SMPROGRAMS\EIME\启动输入服务.lnk" "${BIN}\EimeServer.exe"
     CreateShortCut "$SMPROGRAMS\EIME\存储空间.lnk" "${BIN}\EIME.exe" "/storage"
+    ; Location.cs validated the existing installation tree and rejected links.
+    ; Remove only allowlisted old program files under this registered root.
+    ${If} $PriorRoot == $INSTDIR
+      ExecWait '"${BIN}\EimeServer.exe" /q'
+      Sleep 350
+      !include "..\out\previous.nsh"
+    ${EndIf}
     ; Never recursively remove another location. Disable the outdated uninstaller
     ; only when its root and version match the previously registered EIME.
     ${If} $PriorRoot != ""

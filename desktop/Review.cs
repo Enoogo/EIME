@@ -15,9 +15,9 @@ sealed partial class Studio {
     async Task<object> ReviewSetting(Map data) {
         bool value=Convert.ToBoolean(data["enabled"]);
         if(value==Reviewing())return State();
-        if(value && MessageBox.Show(this,
-            "开启后，EIME 只在默认拼音方案用空格或数字选中纯中文候选时，保存该次的拼音编码和选词键。拼音可能透露私人内容。\n\n仅保存在本机，使用当前 Windows 账户保护。未上屏的内容、直接英文和上屏原文不会写入此明细。可随时关闭并单独清除记录。\n\n现在开启吗？",
-            "中文选词明细",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return State();
+        if(value && MessageBox.Show(
+            english?"EIME will save pinyin and selection keys when you use Space or a number to commit a Chinese candidate in the default schema. Pinyin can reveal personal content. Records are protected by your Windows account. You can stop or clear them at any time. Enable now?":"开启后，EIME 只在默认拼音方案用空格或数字选中纯中文候选时，保存该次的拼音编码和选词键。拼音可能透露私人内容。\n\n仅保存在本机，使用当前 Windows 账户保护。未上屏的内容、直接英文和上屏原文不会写入此明细。可随时关闭并单独清除记录。\n\n现在开启吗？",
+            T("中文选词明细"),MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=System.Windows.Forms.DialogResult.Yes)return State();
         string file=At("composition-review.txt");
         string before=Read(file);
         Atomic(file,value?"enabled":"disabled");
@@ -26,8 +26,8 @@ sealed partial class Studio {
     }
     object ClearReview() {
         if(Reviewing())throw new Exception("请先关闭中文选词明细。");
-        if(MessageBox.Show(this,"确定清除 EIME 保存的全部中文选词明细吗？此操作无法撤销。\n\n统计数字、时间戳、个人词库和原输入法的文件都会保留。",
-             "清除中文选词明细",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
+        if(MessageBox.Show(english?"Permanently clear EIME Chinese selection records? Counts, timestamps, dictionaries and legacy files will be kept.":"确定清除 EIME 保存的全部中文选词明细吗？此操作无法撤销。\n\n统计数字、时间戳、个人词库和原输入法的文件都会保留。",
+             T("清除选词明细"),MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=System.Windows.Forms.DialogResult.Yes)return false;
         var dir=At("stats");
         if(Directory.Exists(dir))foreach(var path in Directory.GetFiles(dir,"*.pinyin"))
             if(Regex.IsMatch(Path.GetFileName(path),@"^\d{6}\.pinyin$"))File.Delete(path);

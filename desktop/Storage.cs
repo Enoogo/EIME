@@ -7,12 +7,20 @@ using System.Threading.Tasks;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Windows.Forms;
+
 
 namespace Eime {
 using Map = Dictionary<string,object>;
 sealed partial class Studio {
     bool changing;
+    string At(params string[] relative) {return Path.Combine(profile,Path.Combine(relative));}
+    static string Get(Map m,string k) {return m.ContainsKey(k) ? Convert.ToString(m[k]) : "";}
+    int Offset() {
+        int v;
+        return int.TryParse(Read(At("stats","utc-offset.txt")),out v) && Math.Abs((long)v)<=840 ?
+            v : (int)TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow).TotalMinutes;
+    }
+    DateTime StatisticalNow() {return DateTime.UtcNow.AddMinutes(Offset());}
     static readonly string[] Files={
         "custom_phrase.txt","custom_emoji.dict.yaml","luna_pinyin.extended.dict.yaml",
         "default.custom.yaml","weasel.custom.yaml","luna_pinyin_simp.custom.yaml",
@@ -36,7 +44,7 @@ sealed partial class Studio {
     }
     object State() {
         var state=Snapshot();
-        return new{review=Reviewing(),view=section,version=Version,files=state,revision=Revision(state),profile=profile,
+        return new{review=Reviewing(),view=pageId,version=Version,files=state,revision=Revision(state),profile=profile,
             linked=Read(At("stats","legacy.path")).Trim().Length>0,running=Process.GetProcessesByName("EimeServer").Length>0,
             folders=Directory.GetFiles(profile,"*.schema.yaml").Select(p=>Path.GetFileName(p).Replace(".schema.yaml","")).ToArray()};
     }
@@ -57,6 +65,7 @@ sealed partial class Studio {
     }
     async Task<object> Apply(Map request) {
         var files=(Map)request["files"];
+        using(StoreLock())
         using(var exclusive=new FileStream(At(".write.lock"),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)) {
             var before=Snapshot();
             if(Get(request,"revision")!=Revision(before)) throw new Exception("配置已在其他窗口修改，请重新打开设置后再保存。");
@@ -70,7 +79,7 @@ sealed partial class Studio {
                 Func<string,bool> timing=source=>!Regex.IsMatch(source,@"(?m)^keylog_timestamp:\s*false\s*$");
                 chartOnly=timing(before["settings.yaml"])==timing(Get(files,"settings.yaml"));
             }
-            string stamp=DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+            string stamp=DateTime.Now.ToString("yyyyMMdd-HHmmss-fff",Inv);
             foreach(var item in before) Atomic(At("backups",stamp,item.Key),item.Value);
             Exception failure = null;
             try {

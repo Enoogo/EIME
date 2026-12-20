@@ -37,6 +37,15 @@ int deploy(const std::wstring& command) {
   const auto defaults=root/"defaults";
   Maintenance maintenance;
   if (!maintenance.lock) return 4;
+  // A synchronous maintenance lease flushes Rime and the counter writer.
+  // The parent owns the pipe. EOF also releases the lease after a crash.
+  if (command == L"/snapshot") {
+    DWORD n = 0;
+    if (!WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), "ready\n", 6, &n, nullptr)) return 6;
+    char c = 0;
+    ReadFile(GetStdHandle(STD_INPUT_HANDLE), &c, 1, &n, nullptr);
+    if (c != 'D') return 0;
+  }
   fs::create_directories(user);
   // Distribute defaults once. Never replace a user's scheme, Lua or dictionary.
   for (const auto& item: fs::recursive_directory_iterator(defaults)) {
@@ -85,7 +94,7 @@ int deploy(const std::wstring& command) {
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR arg,int) {
   int code=1;
   try { code=deploy(arg); } catch (...) { code=3; }
-  if (code && wcscmp(arg,L"/quiet"))
+  if (code && wcscmp(arg,L"/quiet") && wcscmp(arg,L"/snapshot"))
     MessageBoxW(nullptr,code==4 ? L"已有部署任务正在运行，请稍后重试。" :
       L"部署未完成。请检查 EIME 用户文件夹和 %TEMP%\\rime.eime 中的日志。",
       L"EIME",MB_OK|MB_ICONWARNING);

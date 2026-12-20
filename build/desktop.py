@@ -1,10 +1,10 @@
-"""Compile the WebView2 host using the .NET Framework compiler included with Windows."""
+"""Compile the native WPF settings window using the .NET Framework compiler included with Windows."""
 from pathlib import Path
 import sys,os,shutil,subprocess
 from native import APP,ROOT,OUT,TOOLS,run
 from branding import assembly
 CSC=Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-WV=TOOLS/'webview2'
+WPF=CSC.parent/'WPF'
 def desktop(preview=False):
     APP.mkdir(parents=True,exist_ok=True)
     os.chdir(ROOT)
@@ -17,14 +17,14 @@ def desktop(preview=False):
     if preview:
         files.extend(['tests\\Preview.cs','tests\\StatsProbe.cs'])
         args=['/target:exe','/define:PREVIEW','/out:out\\app\\Preview.exe']
-        shutil.copyfile('tests/preview.js','out/app/preview.js')
-    libs=[WV/'lib/net462'/('Microsoft.Web.WebView2.'+a+'.dll') for a in ['Core','WinForms']]
-    for path in libs+[WV/'runtimes/win-x64/native/WebView2Loader.dll']:
-        shutil.copyfile(path,APP/path.name)
+    libs=[WPF/(a+'.dll') for a in ['WindowsBase','PresentationCore','PresentationFramework']]
+    libs+=['System.Xaml.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','System.Xml.dll','Microsoft.CSharp.dll']
+    for name in ('preferences.json','icons.json','en.json'):
+        args.append('/resource:desktop/'+name+','+name)
     run([CSC,'/nologo','/utf8output','/platform:x64','/optimize+','/codepage:65001','/win32manifest:desktop\\app.manifest',
          '/win32icon:'+str(icon),*args,*['/r:'+str(p) for p in libs],'/r:System.Windows.Forms.dll',
          '/r:System.Drawing.dll','/r:System.Security.dll','/r:System.Web.Extensions.dll','/r:System.Core.dll','/r:System.dll',*files])
-    for name in ('ui','defaults','licenses'):
+    for name in ('defaults','licenses'):
         shutil.copytree(ROOT/name,APP/name,dirs_exist_ok=True)
     shutil.copyfile(ROOT/'LICENSE',APP/'LICENSE.txt')
 if __name__=='__main__': desktop('--preview' in sys.argv)

@@ -33,9 +33,10 @@ sealed partial class Studio {
     static object[][] Rows(Series s) {
         return s.Select(p=>new object[]{p.Key,p.Value[0],p.Value[1]}).ToArray();
     }
-    object Today() {
+    sealed class Summary { public long words,keys; }
+    Summary Today() {
         // The overview never needs the full minute history or timestamp files.
-        string day=DateTime.Now.ToString("yyyyMMdd",CultureInfo.InvariantCulture);
+        string day=StatisticalNow().ToString("yyyyMMdd",CultureInfo.InvariantCulture);
         long words=0,keys=0;
         foreach(string file in new[]{At("stats","history.tsv"),At("stats",day.Substring(0,6)+".counts")}) {
             foreach(string line in Lines(file)) {
@@ -48,9 +49,9 @@ sealed partial class Studio {
                 words+=w;keys+=k-r;
             }
         }
-        return new {today=day,words=words,keys=keys};
+        return new Summary{words=words,keys=keys};
     }
-    object ReadStats() {
+    Ledger ReadStats() {
         var days=new Series();
         var mins=new Series();
         var dir=At("stats");
@@ -66,7 +67,7 @@ sealed partial class Studio {
                 }
             }
         }
-        return new{days=Rows(days),minutes=Rows(mins),settings=Read(At("settings.yaml")),today=DateTime.Now.ToString("yyyyMMdd")};
+        return new Ledger{days=days,minutes=mins};
     }
     static string Serialize(Series data) {
         var b=new StringBuilder();
@@ -96,6 +97,7 @@ sealed partial class Studio {
         foreach(var p in fallback) if(!days.ContainsKey(p.Key)) days[p.Key]=p.Value;
     }
     async Task<object> ReplaceLegacy(Dictionary<string,string> update) {
+        using(StoreLock())
         using(var exclusive=new FileStream(At(".write.lock"),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)) {
             var before=update.ToDictionary(item=>item.Key,item=>Read(At("stats",item.Key)));
             Exception failure=null;
@@ -113,16 +115,16 @@ sealed partial class Studio {
     }
     async Task<object> ChooseLegacy() {
         string source;
-        using(var pick=new FolderBrowserDialog{Description="选择旧的 Rime-input-count 统计文件夹。仅从这个目录读取数据。",ShowNewFolderButton=false}) {
-            if(pick.ShowDialog(this)!=DialogResult.OK) return null;
+        using(var pick=new FolderBrowserDialog{Description=english?"Choose a local Rime-input-count folder. Files will only be read.":"选择旧的 Rime-input-count 统计文件夹。仅从这个目录读取数据。",ShowNewFolderButton=false}) {
+            if(pick.ShowDialog()!=System.Windows.Forms.DialogResult.OK) return null;
             source=pick.SelectedPath;
         }
         if(source.StartsWith(@"\\"))throw new Exception("请选择本地文件夹。");
         var d=new Series();var m=new Series();
         await Task.Run(()=>Legacy(source,d,m));
         if(d.Count==0) throw new Exception("没有找到有效日汇总或分钟记录。");
-        if(MessageBox.Show(this,"将导入 "+d.Count+" 天、"+m.Count+" 个分钟点。\n这会替换上一次导入的统计快照，保留 EIME 自己的记录。\n同时关联所选文件夹，以便在图表中只读查看旧按键明细。继续吗？",
-            "导入旧统计",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK) return null;
+        if(MessageBox.Show(english?"Import "+d.Count+" days and "+m.Count+" minutes? This replaces the previous legacy snapshot and links the selected folder for reading details. EIME records are kept.":"将导入 "+d.Count+" 天、"+m.Count+" 个分钟点。\n这会替换上一次导入的统计快照，保留 EIME 自己的记录。\n同时关联所选文件夹，以便在图表中只读查看旧按键明细。继续吗？",
+            T("导入 Rime-input-count"),MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=System.Windows.Forms.DialogResult.OK) return null;
         return await ReplaceLegacy(new Dictionary<string,string>{
             {"history.tsv",Serialize(d)},{"minutes.tsv",Serialize(m)},{"legacy.path",source}});
 

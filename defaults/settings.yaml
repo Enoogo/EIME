@@ -1,5 +1,6 @@
 keylog_timestamp: true
 view: day
+unlimited: false
 day_width: 1
 minute_width: 1
 day_metric: words

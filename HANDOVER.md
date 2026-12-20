@@ -1,6 +1,6 @@
 # EIME 维护交接
 
-这份交接给接手本项目的开发者或 AI。使用说明见 [README](README.md)，架构见 [TECHNICAL](TECHNICAL.md)。仓库中的构建脚本均以仓库根目录为工作目录。默认 Windows PowerShell 7，Python 3.11 以上，Git for Windows，以及支持现代 JavaScript 的 Node.js。
+这份交接给接手本项目的开发者或 AI。使用说明见 [README](README.md)，架构见 [TECHNICAL](TECHNICAL.md)。仓库中的构建脚本均以仓库根目录为工作目录。默认 Windows PowerShell 7，Python 3.11 以上，Git for Windows。
 
 ## 1　先确认工作边界
 
@@ -28,7 +28,6 @@ Get-ChildItem tools -Name
 ```powershell
 $env:PYTHONUTF8 = '1'
 python -c 'import yaml, pefile'
-node --version
 python build/release.py
 ```
 
@@ -36,10 +35,10 @@ python build/release.py
 
 ## 3　新机器的准备流程
 
-1. 在较短的本地路径检出仓库。准备 Windows x64、Git、Python 3.11、PyYAML、pefile、Node.js、7-Zip 24.05 或更新版本、.NET Framework 4.8 与 WebView2 运行时。开发机建议至少预留 8 GB 磁盘空间。真实安装版无需开发工具。
+1. 在较短的本地路径检出仓库。准备 Windows x64、Git、Python 3.11、PyYAML、pefile、7-Zip 24.05 或更新版本、.NET Framework 4.8。开发机建议至少预留 8 GB 磁盘空间。真实安装版无需开发工具。
 2. 检查 `build/dependencies.json`。它以下载文件名为键，记录上游 URL、SHA-256 与必要的解压目的地。MSVC 和 SDK 请按微软许可使用。无需把单个编译器或整个缓存提交到仓库。
-3. 将 `SEVENZIP` 设置为可信的 `7z.exe` 路径。`bootstrap.py` 用 curl 下载资料并逐项验证哈希。Windows SDK 与 WebView2 使用 NuGet 文件。MSVC、ATL、CRT 来自微软 VS 17 产品清单。安装包只解压，准备依赖不会执行小狼毫安装器。
-4. 运行构建脚本。微软 Evergreen 引导安装器链接指向滚动版本，如果摘要变化脚本会拒绝继续。先核对微软签名、来源和证书，再更新锁文件，不能直接跳过校验。
+3. 将 `SEVENZIP` 设置为可信的 `7z.exe` 路径。`bootstrap.py` 用 curl 下载资料并逐项验证哈希。Windows SDK 使用 NuGet 文件。MSVC、ATL、CRT 来自微软 VS 17 产品清单。安装包只解压，准备依赖不会执行小狼毫安装器。
+4. 运行构建脚本。
 
 ```powershell
 $env:PYTHONUTF8 = '1'
@@ -64,8 +63,6 @@ python build/release.py
 | `tools/vs/Contents/VC/Tools/MSVC/14.44.35207` | MSVC Hostx64，目标 x64、x86，ATL 与 CRT | `build/native.py` 的 setup 为子进程构造 PATH、INCLUDE、LIB，cl 版本为 19.44 |
 | `tools/sdk/c` | Windows SDK 公共头和 rc.exe | NuGet 10.0.26100.3916，内部版本目录 10.0.26100.0 |
 | `tools/sdk.x64/c`、`tools/sdk.x86/c` | Windows SDK 两种架构的 um 和 ucrt 库 | 区分宿主和目标位数，不能混用 |
-| `tools/webview2` | Microsoft.Web.WebView2 1.0.2903.40 | 使用 lib/net462 的 Core、WinForms 程序集和 win-x64 的 WebView2Loader |
-| `tools/MicrosoftEdgeWebview2Setup.exe` | 微软 Evergreen 运行时引导安装器 | NSIS 仅在未发现运行时时调用。可用 Get-AuthenticodeSignature 复核微软签名 |
 | `tools/nsis` | w64devkit 2.10.0 内的 NSIS，14-Sep-2026.cvs | `Bin/makensis.exe` 生成 amd64-unicode 向导，配套 Include、Stubs、Plugins 要保持一致 |
 | `tools/w64devkit.7z.exe`、`tools/compiler` | 官方 w64devkit 自解压归档和核对目录 | 只用 7-Zip 解压，不需全局安装。校验 makensis 摘要与锁定版本一致 |
 | `tools/llvm` | 初期准备的 LLVM-MinGW 便携备选工具 | 仅供 PE 或交叉编译排查，正式构建使用 MSVC 与 ATL。新机器无须准备它 |
@@ -79,7 +76,7 @@ python build/release.py
 
 | 命令 | 适用范围 |
 | --- | --- |
-| `python build/desktop.py` | 编译正式设置窗口、图标、WebView2 配套文件并复制 UI |
+| `python build/desktop.py` | 编译正式设置窗口、图标、WPF 控件和嵌入资源 |
 | `python build/native.py boost` | 首次构建两种 Boost 静态库 |
 | `python build/native.py deploy` | 仅更新部署器及其 IPC 依赖 |
 | `python build/native.py tsf` | 更新两种架构的 TSF DLL |
@@ -93,8 +90,8 @@ python build/release.py
 | `python tests/menus.py` | 校验默认开启通知区图标，以一次性宿主验证七项菜单路由 |
 | `python tests/regression.py` | 检查在线部署、计数开关、关闭时间记录、加密的选词明细与退出刷新 |
 | `python tests/engine.py` | 用全新 APPDATA 验证部署、候选、上屏、查询、计数和 600 次往返 |
-| `python tests/interaction.py` | 先跑旧数据、快速计数、选词解码、写入冲突测试，再打开隔离的隐藏 WebView2 测试窗，编辑词库及偏好，部署后由真实引擎确认 |
-| `python tests/preview.py` | 用确定的模拟数据生成用户文档截图。需有交互式桌面与 WebView2 |
+| `python tests/interaction.py` | 先跑旧数据、快速计数、选词解码、写入冲突测试，再打开隔离的隐藏 WPF 测试窗，编辑词库及偏好，部署后由真实引擎确认 |
+| `python tests/preview.py` | 用确定的模拟数据生成用户文档截图。需有交互式桌面 |
 | `python build/package.py` | 从已经生成的正式文件按白名单制作安装包，解包验证并写 SHA-256 |
 | `python build/release.py` | 本地全流程，不会推送或发布 |
 
@@ -106,7 +103,6 @@ python build/release.py
 - **无法启动 cl 或 rc**　核对 Hostx64 的工具和语言资源、Windows SDK 公共包，以及 SDK 内部版本。请求的是目标架构的 link.exe，不是随 PATH 碰巧找到的同名程序。
 - **图标和中文资源乱码**　检查 rc 的 UTF-8 代码页与 NSIS 的 INPUTCHARSET。原始上游文件有 UTF-16 和 UTF-8 两种，仓库中的资源已转换。
 - **输入法不出现**　先跑两个 COM 测试，再看安装工作流内的两个注册表视图、0804 语言配置、运行路径和 Windows 语言。安装目录有 DLL 不能说明注册成功。
-- **图表没有线或只有黑点**　检查 SVG 属性和 CSS 是否仍带旧生成器的颜色占位符。检查 WebView2 的虚拟主机、页面 CSP、统计子页面同源访问和挂载时序。
 - **部署成功但词条没更新**　检查词典名、扩展表版本、编译依赖时间、编码合法性和临时目录下的 Rime 日志。先以新用户目录验证再尝试更新逻辑。
 - **部署期间看起来没响应**　区分冷编译与重复部署。首次编译包含整本拼音表。不要直接终止原输入法或其他统计进程。
 - **GitHub API 请求失败**　先检查远程仓库地址与 Git Credential Manager 账户。禁止把口令写入 URL、源码、日志或命令参数。`build/github.py` 使用现有凭据在进程内发起请求，不打印它们。
@@ -123,21 +119,24 @@ python build/release.py
 
 ### 敏感配置和回归数据
 
-发布前复核 `private`、`out`、`tools`、`dist` 均未被 Git 追踪，手动选择安装包和同名摘要作为发布资产。个人短语和个人版安装程序只放在 `private`，不得上传公共仓库。不要提交 `.pinyin`、`.times`、`.counts`、明细副本、旧目录关联、WebView2 缓存或未核对的截图。`tests/preview.py` 用模拟拼音创建受保护的演示数据，截图应显示这些示例，不能挂载现用个人目录。
+发布前复核 `private`、`out`、`tools`、`dist` 均未被 Git 追踪，手动选择安装包和同名摘要作为发布资产。个人短语和个人版安装程序只放在 `private`，不得上传公共仓库。不要提交 `.pinyin`、`.times`、`.counts`、明细副本、旧目录关联、本地缓存或未核对的截图。`tests/preview.py` 用模拟拼音创建受保护的演示数据，截图应显示这些示例，不能挂载现用个人目录。
 
 ### 1.2.0 选址与存储检查
 
 - `installer/Location.cs` 由构建机自带的 .NET Framework 编译器生成 `out/EimeLocation.exe`。安装器将其放入临时插件目录。打包后也会验证该文件的 SHA-256。
 - 静默部署可在一次性测试机上执行 `EIME-1.2.2-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
 - 运行 `python tests/interaction.py` 会核对存储分类、时间戳大小、分配空间、路径句柄和图表颜色。`python tests/preview.py` 会刷新存储总览和明细截图。预览报告对本机路径做替换，仍需人工检查。
-- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.2.1 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
-- 调整颜色先改 `ui/chart.css` 的系列色与文字色，再改 `ui/statistics.js` 的星期色板。`ui/chart.js` 的 SVG 直接读取样式变量。修改颜色后同步检查 UI 断言与说明文档。
+- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.2.2 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
 
 ### 1.2.2 发布者和测试
 
 `build/branding.py` 维护 EIME 自有程序的公司名和署名。`build/native.py` 将字段传给资源编译器，`build/desktop.py` 为托管组件生成独立的程序集属性。`build/package.py` 把发行者传给 NSIS，并在解包后执行 `tests/metadata.py`。Windows 安装工作流还要核对已启动的算法服务及卸载器。微软和 Rime 的二进制依赖必须保留原文件。
 
 更新版本时，先确认上一版升级基准及 SHA-256，再核对新服务器的产品版本与文件公司名。Windows 的 Authenticode 签名是另一项验证。没有代码签名证书时，应明确告诉用户这一限制。
+
+### 1.3.0 迁移回归
+
+使用 tests/interaction.py 检查普通和解除上限的分钟图、完整 ZIP、统计目录联接、校验失败、真实学习数据库、自动重启和恢复后再选词。上一版文件清单在 installer/legacy-files.txt，供原地升级时清理旧文件。个人归档不要放进待提交或发布目录。
 
 ## 8　进一步完善
 

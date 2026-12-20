@@ -28,6 +28,11 @@ def main():
         (user/'counting.txt').write_text('off',encoding='utf-8')
         run([APP/'EimeDeploy.exe','/quiet'],folder,env)
         query('disabled')
+        query("digit-off")
+        schema=user/"luna_pinyin_simp.custom.yaml"
+        with schema.open("a") as f:f.write("\n  eime/digit: true\n")
+        run([APP/'EimeDeploy.exe','/quiet'],folder,env)
+        query("digit-on")
         time.sleep(2.4)
         assert daily[0].read_bytes()==original
         (user/'counting.txt').write_text('on',encoding='utf-8')

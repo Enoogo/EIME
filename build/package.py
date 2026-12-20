@@ -20,10 +20,10 @@ def package():
         payload.rename(OUT/('payload-'+uuid.uuid4().hex[:8]))
     payload.mkdir()
     for f in ['EIME.exe','EimeServer.exe','EimeDeploy.exe','Eimex64.dll','Eimex86.dll','rime.dll',
-              'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE.txt']:
+              'LICENSE.txt']:
         shutil.copyfile(APP/f,payload/f)
     assert digest(payload/'rime.dll')=='2d8f1bc3737635a11d9fb1bfca4dc9e70533633930a8a0142a81ca879c39c45b'
-    for d in ['ui','defaults','licenses','examples','Pictures']:
+    for d in ['defaults','licenses','examples','Pictures']:
         shutil.copytree(ROOT/d,payload/d)
     shutil.copytree(TOOLS/'reference/data',payload/'data',ignore=shutil.ignore_patterns('preview'))
     for name in ['README.md','TECHNICAL.md','NOTICE.md','HANDOVER.md']:
@@ -40,8 +40,20 @@ def package():
         for encoding in ('utf-8','utf-16le'):
             assert str(ROOT).lower().encode(encoding) not in blob, 'Build path in '+binary.name
     dirs=sorted([d.relative_to(payload) for d in payload.rglob('*') if d.is_dir()],key=lambda p:len(p.parts),reverse=True)
+    # Remove only known files. Custom content must survive upgrades.
+    legacy=[Path(x) for x in (ROOT/'installer/legacy-files.txt').read_text().splitlines()]
+    assert all(not x.is_absolute() and '..' not in x.parts for x in legacy)
+    with (OUT/'previous.nsh').open('w',encoding='utf-8-sig') as f:
+        for v in ['1.0.0','1.0.1','1.1.0','1.2.0','1.2.1','1.2.2']:
+            assert v!=VERSION
+            prefix='${ROOT}\\v'+v
+            print(f'  IfFileExists "{prefix}\\EimeServer.exe" 0 end_{v.replace(".","_")}',file=f)
+            for p in paths+legacy:print(f'  Delete /REBOOTOK "{prefix}\\{p}"',file=f)
+            for p in dirs+[Path("ui")]:print(f'  RMDir /REBOOTOK "{prefix}\\{p}"',file=f)
+            print(f'  RMDir /REBOOTOK "{prefix}"',file=f)
+            print(f'end_{v.replace(".","_")}:',file=f)
     with (OUT/'remove.nsh').open('w',encoding='utf-8-sig') as f:
-        for v in dict.fromkeys(['1.0.0','1.0.1','1.1.0','1.2.0','1.2.1',VERSION]):
+        for v in [VERSION]:
             prefix='${ROOT}\\v'+v
             for p in paths:print(f'  Delete /REBOOTOK "{prefix}\\{p}"',file=f)
             for p in dirs:print(f'  RMDir /REBOOTOK "{prefix}\\{p}"',file=f)

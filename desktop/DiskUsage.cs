@@ -30,7 +30,7 @@ sealed partial class Studio {
             return info.Allocated;
         }
     }
-    // A path returned by the web UI is never passed directly to Explorer.
+    // A path returned by the storage view is never passed directly to Explorer.
     // A new scan replaces the set of opaque handles available to this window.
     sealed class DiskItem {
         public string id, path;
@@ -120,11 +120,11 @@ sealed partial class Studio {
     static void Walk(DirectoryInfo dir,string root,string area,Dictionary<string,Bucket> targets,DiskReport report) {
         try{
             if(!dir.Exists)return;
-            if((dir.Attributes&FileAttributes.ReparsePoint)!=0){report.skipped++;return;}
+            if((dir.Attributes&FileAttributes.ReparsePoint)!=0&&!Managed(dir.FullName)){report.skipped++;return;}
             foreach(var entry in dir.EnumerateFileSystemInfos()){
                 var cat=targets[Category(area,entry.FullName.Substring(root.Length+1))];
                 try {
-                    if((entry.Attributes&FileAttributes.ReparsePoint)!=0){cat.skipped++;report.skipped++;continue;}
+                    if((entry.Attributes&FileAttributes.ReparsePoint)!=0&&!Managed(entry.FullName)){cat.skipped++;report.skipped++;continue;}
                     var sub=entry as DirectoryInfo;
                     if(sub!=null)Walk(sub,root,area,targets,report);
                     else cat.Include(entry.FullName,((FileInfo)entry).Length);
@@ -160,7 +160,7 @@ sealed partial class Studio {
         add("copies","旧明细副本","输入记录","双击旧数据点时生成的文本副本",Path.Combine(cache,"copies"),false);
         add("backups","自动备份","备份与同步","保存设置前的配置及词库快照",At("backups"),false);
         add("sync","本地同步","备份与同步","默认同步目录中的用户词典",At("sync"),false);
-        add("web","设置窗口缓存","缓存与日志","WebView2 的本机用户数据",Path.Combine(cache,"WebView"),false);
+        add("web","旧版窗口缓存","缓存与日志","旧版窗口的本机用户数据",Path.Combine(cache,"WebView"),false);
         add("logs","运行与部署日志","缓存与日志","当前用户临时目录中的 EIME 日志",log,false);
         add("other","其他个人文件","缓存与日志","用户文件夹内未分类的内容",roaming,false);
         add("local","其他本地文件","缓存与日志","本地缓存目录内未分类的内容",cache,false);

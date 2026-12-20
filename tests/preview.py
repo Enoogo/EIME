@@ -8,7 +8,7 @@ def prepare():
     desktop(True)
     os.environ["EIME_TEST_SESSION"]=__import__("uuid").uuid4().hex
     profile=OUT/'preview/EIME'
-    if profile.exists():profile.rename(OUT/('preview-archive-'+__import__('uuid').uuid4().hex[:8]))
+    if profile.parent.exists():profile.parent.rename(OUT/('preview-archive-'+__import__('uuid').uuid4().hex[:8]))
     shutil.copytree(ROOT/'defaults',profile,dirs_exist_ok=True)
     (profile/'stats').mkdir(exist_ok=True)
     rng=random.Random(131)
@@ -48,12 +48,13 @@ if __name__=='__main__':
         failure.rename(OUT/('preview-error-'+__import__('uuid').uuid4().hex[:8]+'.png'))
     prepare()
     begin=__import__('time').time()-2
-    res=subprocess.run([str(APP/'Preview.exe')],cwd=APP,timeout=90,creationflags=subprocess.CREATE_NO_WINDOW)
+    res=subprocess.run([str(APP/'Preview.exe')],cwd=APP,timeout=90,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+    print((res.stdout+res.stderr).decode('mbcs',errors='replace'))
     assert not (ROOT/'Pictures/failure.png').exists(), 'Preview failed; see Pictures/failure.png'
     assert res.returncode==0
     for name in ('overview','dictionary','editor','options','expert','backup','storage',
                  'storage-files','stats','minute','histogram','rhythm','details',
-                 'chart-settings','hover','point','timing'):
+                 'chart-settings','hover','point','timing','appearance'):
         image=ROOT/'Pictures'/(name+'.png')
         assert image.stat().st_mtime>=begin and image.stat().st_size>1024,name
     sys.exit(res.returncode)

@@ -35,7 +35,7 @@ sealed partial class Studio {
         var studio=new Studio(new string[0]);
         studio.TestAt(src);
         Require(files.All(x=>File.ReadAllText(x.Key)==x.Value),"legacy sources unchanged");
-        studio.Dispose();
+        studio.Close();
     }
     void TestAt(string src){
         var path=At("stats","legacy.path");

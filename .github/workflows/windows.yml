@@ -37,9 +37,9 @@ jobs:
         if: matrix.install == 'upgrade' || matrix.install == 'relocate'
         shell: pwsh
         run: |
-          $url="https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.2.1/EIME-1.2.1-Windows-x64-Setup.exe"
+          $url="https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.2.2/EIME-1.2.2-Windows-x64-Setup.exe"
           Invoke-WebRequest $url -OutFile baseline.exe
-          if ((Get-FileHash baseline.exe).Hash -ne '9e62aeaaedf9796d5e89ae21fbc1474756922c9e45bca45832ea005f7fcfb3f1') { throw 'Baseline checksum mismatch' }
+          if ((Get-FileHash baseline.exe).Hash -ne '03c04b4d90a8fa4d15012b64ddeada108b99d7b64cd8e674c7dd4dec505ff641') { throw 'Baseline checksum mismatch' }
           $p=Start-Process -FilePath .\baseline.exe -ArgumentList '/S' -WindowStyle Hidden -PassThru
           if (!$p.WaitForExit(180000) -or $p.ExitCode -ne 0) { throw 'Previous version failed' }
           Add-Content -LiteralPath "$env:APPDATA\EIME\custom_phrase.txt" -Value "UpgradeProbe`tupgradeprobe`t10000" -Encoding utf8
@@ -102,6 +102,8 @@ jobs:
           if ((Get-ItemProperty $key).DisplayVersion -ne $ver) { throw 'Version mismatch' }
           $product=Get-ItemProperty $key
           if ($product.Publisher -cne 'Enoogo') {throw 'Wrong installed publisher'}
+          if (Test-Path "$bin\WebView2Loader.dll") {throw 'Unexpected browser runtime'}
+          if ($mode -eq 'upgrade' -and (Test-Path "$folder\v1.2.2\EIME.exe")) {throw 'Old settings executable retained'}
           $components=@('.\setup.exe', "$folder\Uninstall.exe", "$bin\EIME.exe", "$bin\EimeServer.exe", "$bin\EimeDeploy.exe", "$bin\Eimex86.dll", "$bin\Eimex64.dll")
           foreach ($component in $components) {
             $company=(Get-Item -LiteralPath $component).VersionInfo.CompanyName

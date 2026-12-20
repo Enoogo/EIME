@@ -22,6 +22,8 @@ typedef std::map<std::string, AppOptions, CaseInsensitiveCompare>
     AppOptionsByAppName;
 
 struct SessionStatus {
+  bool after_digit = false;
+  char separator = 0;
   SessionStatus() : style(weasel::UIStyle()), __synced(false), session_id(0) {
     RIME_STRUCT(RimeStatus, status);
   }
@@ -114,6 +116,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   static std::string m_message_value;
   static std::string m_message_label;
   static std::string m_option_name;
+  bool m_numeric_punctuation = false;
   SessionStatusMap m_session_status_map;
   bool m_current_dark_mode;
   bool m_global_ascii_mode;

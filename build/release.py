@@ -14,7 +14,7 @@ def build():
     shutil.copytree(TOOLS/'reference/data',APP/'data',dirs_exist_ok=True,ignore=shutil.ignore_patterns('preview'))
     desktop()
     main()
-    for path in (ROOT/'ui').glob('*.js'):run(['node','--check',path])
+    run([sys.executable,'tests/wizard.py'])
     run([sys.executable,'tests/menus.py'])
     run([sys.executable,'tests/regression.py'])
     run([sys.executable,'tests/interaction.py'])

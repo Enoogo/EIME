@@ -100,7 +100,7 @@ BEGIN
         MENUITEM "用戶詞典管理 (&D)",                 ID_WEASELTRAY_DICT_MANAGEMENT
         MENUITEM "输入统计 (&T)", ID_EIME_STATS
         MENUITEM "输入偏好 (&I)", ID_EIME_OPTIONS
-        MENUITEM "硬核模式 (&A)", ID_EIME_EXPERT
+        MENUITEM "更多设置 (&A)", ID_EIME_EXPERT
         MENUITEM "数据与备份 (&B)", ID_EIME_BACKUP
         MENUITEM "存储空间 (&G)", ID_EIME_STORAGE
         MENUITEM SEPARATOR
@@ -129,7 +129,7 @@ BEGIN
         MENUITEM "我的词库 (&D)",                 ID_WEASELTRAY_DICT_MANAGEMENT
         MENUITEM "输入统计 (&T)", ID_EIME_STATS
         MENUITEM "输入偏好 (&I)", ID_EIME_OPTIONS
-        MENUITEM "硬核模式 (&A)", ID_EIME_EXPERT
+        MENUITEM "更多设置 (&A)", ID_EIME_EXPERT
         MENUITEM "数据与备份 (&B)", ID_EIME_BACKUP
         MENUITEM "存储空间 (&G)", ID_EIME_STORAGE
         MENUITEM SEPARATOR

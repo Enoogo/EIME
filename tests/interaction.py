@@ -6,18 +6,11 @@ isolated(APP)
 profile=prepare()
 report=subprocess.run([APP/'Preview.exe','/test-stats'],check=True,timeout=30,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
 print(report.stdout.decode('ascii',errors='replace'))
-# A new synthetic desktop profile keeps previous test results independent.
-target=OUT/('gui-'+uuid.uuid4().hex[:8])
-target.mkdir()
-for path in APP.iterdir():
-    if path.is_file():shutil.copyfile(path,target/path.name)
-    else:shutil.copytree(path,target/path.name)
-shutil.copyfile(ROOT/'tests/interaction.js',target/'preview.js')
-for path in (ROOT/'Pictures').glob('test-*.png'):
-    path.rename(OUT/(uuid.uuid4().hex+'.png'))
-subprocess.run([str(target/'Preview.exe')],cwd=target,timeout=120,check=True,creationflags=subprocess.CREATE_NO_WINDOW)
-assert (ROOT/'Pictures/test-success.png').exists(),'see Pictures/test-failure.png'
-(ROOT/'Pictures/test-success.png').rename(OUT/('pass-'+uuid.uuid4().hex+'.png'))
+profile=prepare()
+target=APP
+result=subprocess.run([APP/'Preview.exe','/test-ui'],timeout=120,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+print((result.stdout+result.stderr).decode('mbcs',errors='replace'))
+result.check_returncode()
 import yaml
 s=lambda name:yaml.safe_load((profile/'build'/name).read_text(encoding='utf8'))
 d=s('default.yaml')
@@ -36,7 +29,13 @@ env=dict(os.environ,APPDATA=str(profile.parent),TEMP=str(profile.parent/'local')
 proc=subprocess.Popen([target/'EimeServer.exe'],env=env,cwd=target,creationflags=subprocess.CREATE_NO_WINDOW)
 try:
     subprocess.run([exe,'custom'],env=env,cwd=target,check=True,timeout=30)
+    env['EIME_TEST_PID']=str(proc.pid)
+    with (OUT/'live-test.log').open('wb') as log:
+        result=subprocess.run([APP/'Preview.exe','/test-live'],env=env,timeout=120,stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
+    print((OUT/'live-test.log').read_bytes().decode('mbcs',errors='replace'))
+    result.check_returncode()
+    subprocess.run([exe,'custom'],env=env,cwd=target,check=True,timeout=30)
 finally:
-    if proc.poll() is None:
+    if proc.poll() is None or 'EIME_TEST_PID' in env:
         subprocess.run([target/'EimeServer.exe','/q'],env=env,cwd=target,timeout=10,check=True)
         assert proc.wait(timeout=10)==0

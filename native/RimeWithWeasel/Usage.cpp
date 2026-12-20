@@ -25,12 +25,33 @@ struct Batch {
   vector<unsigned> times;
   string selections;
 };
+// A fixed offset keeps existing wall-clock keys stable even across DST
+// folds, time-zone changes and restarts. Never reinterpret old ledgers.
+int offsetMinutes = 0;
+int statisticsOffset(const fs::path& dir) {
+  auto file = dir / "utc-offset.txt";
+  int value;
+  if (ifstream(file) >> value && value >= -840 && value <= 840) return value;
+  TIME_ZONE_INFORMATION zone{};
+  auto mode = GetTimeZoneInformation(&zone);
+  value = -(zone.Bias + (mode == TIME_ZONE_ID_DAYLIGHT ? zone.DaylightBias : zone.StandardBias));
+  ofstream(file) << value << '\n';
+  return value;
+}
 struct Tick {
   Count slot;
   unsigned stamp;
   Tick() {
     SYSTEMTIME t;
-    GetLocalTime(&t);
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);
+    ULARGE_INTEGER utc{};
+    utc.LowPart=ft.dwLowDateTime;
+    utc.HighPart=ft.dwHighDateTime;
+    utc.QuadPart+=offsetMinutes*600000000LL;
+    ft.dwLowDateTime=utc.LowPart;
+    ft.dwHighDateTime=utc.HighPart;
+    FileTimeToSystemTime(&ft,&t);
     slot=t.wYear*100000000LL+t.wMonth*1000000+t.wDay*10000+t.wHour*100+t.wMinute;
     stamp=t.wSecond*1000+t.wMilliseconds;
   }
@@ -86,6 +107,7 @@ struct Usage {
   thread writer;
   explicit Usage(const fs::path& profile): path(profile/"stats") {
     fs::create_directories(path);
+    offsetMinutes=statisticsOffset(path);
     ifstream settings(profile/"settings.yaml");
     string line;
     while (getline(settings,line)) {
@@ -148,6 +170,8 @@ struct Usage {
           lock_guard<mutex> retry(lock);
           auto& dest=pending[minute];
           dest.words+=b.words; dest.keys+=b.keys; dest.rollback+=b.rollback;
+          dest.times.insert(dest.times.begin(),b.times.begin(),b.times.end());
+          dest.selections.insert(0,b.selections);
           continue;
         }
         if (!b.selections.empty()) saveSelections(path/(month+".pinyin"),minute,b.selections);

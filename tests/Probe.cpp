@@ -43,6 +43,15 @@ int main(int argc,char** argv) {
     std::cout<<"OK "<<wtou8(needle)<<std::endl;
     return true;
   };
+  if (argc>1 && std::string(argv[1]).find("digit")==0) {
+    bool enabled = std::string(argv[1])!="digit-off";
+    bool ok=check(type("3."),enabled?L"commit=.":L"commit=。");
+    ok=check(type("14,"),enabled?L"commit=,":L"commit=，") && ok;
+    ok=check(type("nihao1"),L"commit=你好") && ok;
+    ok=check(key('.'),L"commit=。") && ok;
+    client.EndSession();
+    return ok?0:6;
+  }
   bool ok=check(type("nihao"),L"你好");
   ok=check(key(' '),L"commit=你好") && ok;
   if(argc>1 && std::string(argv[1])=="disabled"){
