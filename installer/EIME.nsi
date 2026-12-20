@@ -9,11 +9,12 @@ Target amd64-unicode
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Enoogo.EIME"
 !define TIP "0804:{A218723A-736B-5B8A-8092-596A43CC2DDE}{0555284F-9D6B-539A-B851-720B8550AEC7}"
 !define EDGE "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-!define ROOT "$PROGRAMFILES64\EIME"
+!define ROOT "$INSTDIR"
 !define BIN "${ROOT}\v${VERSION}"
 Name "EIME · Enoogo IME"
 OutFile "..\dist\EIME-${VERSION}-Windows-x64-Setup.exe"
-InstallDir "${ROOT}"
+InstallDir "$PROGRAMFILES64\EIME"
+InstallDirRegKey HKLM "${ARP}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetCompressorDictSize 32
@@ -30,10 +31,14 @@ VIAddVersionKey "LegalCopyright" "Enoogo and contributors"
 !define MUI_UNICON "..\native\resource\eime.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装 EIME 中文输入法"
-!define MUI_WELCOMEPAGE_TEXT "朙月拼音、个人词库和本机统计。安装后按 Win + 空格即可选择 EIME。$\r$\n$\r$\n程序将装到 Program Files 下的 EIME 文件夹，注册 32 位和 64 位输入组件，并在登录时启动输入服务。已有的小狼毫配置保持独立。$\r$\n$\r$\n默认统计字数、编码增长次数和时间，不保存逐键原文。可以在输入偏好中关闭。若电脑缺少 WebView2，安装程序会从微软获取运行时。"
+!define MUI_WELCOMEPAGE_TEXT "朙月拼音、个人词库和本机统计。安装后按 Win + 空格即可选择 EIME。$\r$\n$\r$\n可以选择程序安装位置。程序将注册 32 位和 64 位输入组件，并在登录时启动输入服务。已有的小狼毫配置保持独立。$\r$\n$\r$\n默认统计字数、编码增长次数和时间，不保存逐键原文。可以在输入偏好中关闭。若电脑缺少 WebView2，安装程序会从微软获取运行时。"
 !define MUI_WELCOMEPAGE_TITLE_3LINES
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE"
+!define MUI_DIRECTORYPAGE_TEXT_TOP "选择 EIME 专用程序目录。支持本机固定磁盘上的新目录、空文件夹或原 EIME 安装位置。词库、学习记录和统计留在当前 Windows 账户。"
+!define MUI_DIRECTORYPAGE_TEXT_DESTINATION "程序安装位置"
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE VerifyLocation
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "EIME 已安装"
 !define MUI_FINISHPAGE_TEXT "按 Win + 空格，在中文（简体，中国）下选择 EIME。输入 nihao 并按空格试试。$\r$\n$\r$\n输入 ii 查看统计，按 F4 切换方案。首次安装或升级后，部分已打开的程序可能需要重新打开。"
@@ -45,13 +50,39 @@ VIAddVersionKey "LegalCopyright" "Enoogo and contributors"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 Var Machine
+Var PriorRoot
+Var PriorVersion
+Function VerifyLocation
+  GetFullPathName $0 "$INSTDIR"
+  StrCpy $INSTDIR "$0"
+  StrCpy $9 25
+  ClearErrors
+  ExecWait '"$PLUGINSDIR\EimeLocation.exe" check "$INSTDIR"' $9
+  ${If} ${Errors}
+  ${OrIf} $9 != 0
+    ${If} $9 == 23
+      MessageBox MB_ICONEXCLAMATION "请选择新目录、空文件夹或原 EIME 目录，以免覆盖其他文件。" /SD IDOK
+    ${ElseIf} $9 == 22
+      MessageBox MB_ICONEXCLAMATION "请选择使用 NTFS 或 ReFS 的本机固定磁盘。" /SD IDOK
+    ${Else}
+      MessageBox MB_ICONEXCLAMATION "无法使用该路径。请避免系统目录、链接、盘符根目录、百分号和超过 170 个字符的路径。错误码 $9。" /SD IDOK
+    ${EndIf}
+    SetErrorLevel $9
+    Abort
+  ${EndIf}
+  SetErrorLevel 0
+FunctionEnd
+
 Function .onInit
   ${IfNot} ${IsNativeAMD64}
     MessageBox MB_ICONSTOP "EIME 需要 64 位 Windows 10 或 11。"
     Abort
   ${EndIf}
   SetRegView 64
-  StrCpy $INSTDIR "${ROOT}"
+  ReadRegStr $PriorRoot HKLM "${ARP}" "InstallLocation"
+  ReadRegStr $PriorVersion HKLM "${ARP}" "DisplayVersion"
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\EimeLocation.exe "..\out\EimeLocation.exe"
   StrCpy $Machine 0
   ${GetParameters} $R0
   ClearErrors
@@ -69,10 +100,16 @@ Function .onInit
 FunctionEnd
 
 Section "EIME"
+  ; /D= is also honored in silent mode. Never rely on the page callback alone.
+  Call VerifyLocation
   ${If} $Machine == 0
     DetailPrint "正在注册 EIME。请允许 Windows 的管理员授权请求。"
     ClearErrors
-    ExecShellWait "runas" "$EXEPATH" "/S /MACHINE" SW_SHOWNORMAL
+    ExecShellWait "runas" "$EXEPATH" "/S /MACHINE /D=$INSTDIR" SW_SHOWNORMAL
+    ${If} ${Errors}
+      SetErrorLevel 11
+      Abort
+    ${EndIf}
     ; Check the actual registration in both views. A ShellExecute result isn't
     ; a reliable indication of what the elevated phase installed.
     SetRegView 32
@@ -123,6 +160,14 @@ Section "EIME"
       ${EndIf}
     ${EndIf}
     SetRegView 64
+    StrCpy $9 25
+    ClearErrors
+    ExecWait '"$PLUGINSDIR\EimeLocation.exe" prepare "$INSTDIR"' $9
+    ${If} ${Errors}
+    ${OrIf} $9 != 0
+      SetErrorLevel 25
+      Quit
+    ${EndIf}
     SetOverwrite ifdiff
     SetOutPath "${BIN}"
     File /r "..\out\payload\*"
@@ -162,13 +207,28 @@ Section "EIME"
     CreateShortCut "$SMPROGRAMS\EIME\输入统计.lnk" "${BIN}\EIME.exe" "/stats"
     CreateShortCut "$SMPROGRAMS\EIME\重新部署.lnk" "${BIN}\EimeDeploy.exe" "/deploy"
     CreateShortCut "$SMPROGRAMS\EIME\启动输入服务.lnk" "${BIN}\EimeServer.exe"
+    CreateShortCut "$SMPROGRAMS\EIME\存储空间.lnk" "${BIN}\EIME.exe" "/storage"
+    ; Never recursively remove another location. Disable the outdated uninstaller
+    ; only when its root and version match the previously registered EIME.
+    ${If} $PriorRoot != ""
+    ${AndIf} $PriorRoot != $INSTDIR
+      IfFileExists "$PriorRoot\v$PriorVersion\EimeServer.exe" 0 +2
+      Delete /REBOOTOK "$PriorRoot\Uninstall.exe"
+    ${EndIf}
     SetErrorLevel 0
   ${EndIf}
 SectionEnd
 
 Function un.onInit
   SetRegView 64
-  StrCpy $INSTDIR "${ROOT}"
+  ReadRegStr $1 HKLM "${ARP}" "InstallLocation"
+  ReadRegStr $2 HKLM "${ARP}" "DisplayVersion"
+  ${If} $1 == ""
+  ${OrIf} $2 != "${VERSION}"
+    SetErrorLevel 26
+    Abort
+  ${EndIf}
+  StrCpy $INSTDIR "$1"
   UserInfo::GetAccountType
   Pop $0
   ${If} $0 != "Admin"
@@ -195,6 +255,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\EIME\输入统计.lnk"
   Delete "$SMPROGRAMS\EIME\重新部署.lnk"
   Delete "$SMPROGRAMS\EIME\启动输入服务.lnk"
+  Delete "$SMPROGRAMS\EIME\存储空间.lnk"
   RMDir "$SMPROGRAMS\EIME"
   !include "..\out\remove.nsh"
   Delete "${ROOT}\Uninstall.exe"

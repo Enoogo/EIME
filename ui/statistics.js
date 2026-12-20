@@ -3,7 +3,9 @@ const $=id=>document.getElementById(id);
 const fmt=n=>Number(n).toLocaleString('zh-CN');
 const date=s=>s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8);
 const compact=s=>s.replaceAll('-','');
-window.WEEKDAY_COLORS=['#faeeae55','transparent','#f7dfe459','#e2dcff68','#d8eaff78','#d7f2e980','#191c2410'];
+// Sunday is index 0 in Date.getDay(). The visual sequence starts on Monday.
+window.WEEKDAY_COLORS=['#efdffc','#ffdfdc','#ffe5cd','#fff1bd','#d5f1dc','#d3f3f1','#dce9ff'];
+window.WEEKDAY_MARKS=['#9255bd','#cf4944','#e47c32','#d29c00','#34945a','#118c90','#457ad4'];
 (async()=>{
  const s=await parent.rpc('stats');
  function reviewStatus(){

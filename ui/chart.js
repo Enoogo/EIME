@@ -391,7 +391,18 @@ window.drawUsage=function(){
   // 内嵌成 window.WEEKDAY={"20260926":6,…}（key=YYYYMMDD）。表里查不到时（理论上不会发生）
   // 退回浏览器本地日期计算，结果与 calendar 一致。
   var WDMAP = window.WEEKDAY || {};
-  var WD_FILL = window.WEEKDAY_COLORS;  // 保留两个生成器各自原有的星期颜色和透明度。
+  var WD_FILL = window.WEEKDAY_COLORS;
+  const chartStyle=getComputedStyle(document.documentElement);
+  const color=name=>chartStyle.getPropertyValue('--'+name).trim();
+  const words=color('words'),keys=color('keys');
+  const wkLabels=['日','一','二','三','四','五','六'];
+  function weekdayLegend(){
+    for(const wrapper of document.querySelectorAll('.week-key')){
+      wrapper.hidden=!OPT.wd;
+      if(wrapper.childElementCount)continue;
+      wrapper.innerHTML=[1,2,3,4,5,6,0].map(i=>'<span><b style="background:'+window.WEEKDAY_MARKS[i]+'"></b>周'+wkLabels[i]+'</span>').join('');
+    }
+  }
   var WD_NAME = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];   // 与 0=周日 对齐
   function wdOf(d){
     var v = WDMAP[fYMD(d)];
@@ -579,6 +590,7 @@ window.drawUsage=function(){
       }
     }
     var lbl = document.getElementById(isMin ? 'minDensityLabel' : 'dDensityLabel');
+    weekdayLegend();
     if (!pts.length){
       svg.innerHTML = '';
       if (lbl) lbl.textContent = raw.length ? '没有符合条件的数据，请降低隐藏阈值' : '暂无分钟记录';
@@ -616,9 +628,17 @@ window.drawUsage=function(){
     var s = [];
     var yl = [], yr = [];
     var dxp = (n > 1) ? pw / (n - 1) : pw;
-    // 「星期底色」勾选后：把每个数据点覆盖的那一天（按分钟聚合=自然日、按天聚合=该桶起始日）
+    // 勾选“星期底色”后：把每个数据点覆盖的那一天（按分钟聚合=自然日、按天聚合=该桶起始日）
     // 的背景染成该星期对应的半透明颜色。画在网格线与折线之下，不遮挡数据。
     if (OPT.wd){
+      // Fade each day down toward the neutral surface. At each day boundary
+      // blend into the next day so consecutive days form a continuous spectrum.
+      s.push('<defs>');
+      WD_FILL.forEach((tint,idx)=>{
+        const right=WD_FILL[(idx+1)%7];
+        s.push('<linearGradient id="week-'+mode+'-'+idx+'"><stop offset="0" stop-color="'+tint+'"/><stop offset="45%" stop-color="'+tint+'"/><stop offset="100%" stop-color="'+right+'"/></linearGradient>');
+      });
+      s.push('<linearGradient id="veil-'+mode+'" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.08"/><stop offset="1" stop-color="white" stop-opacity="0.75"/></linearGradient></defs>');
       var half = dxp / 2, bi = 0;
       while (bi < n){
         var wdv = wdOf(pts[bi][0]), bj = bi;
@@ -629,14 +649,15 @@ window.drawUsage=function(){
         var bx1 = Math.max(ml, X(bi) - half), bx2 = Math.min(ml + pw, X(bj) + half);
         if (bx2 > bx1){
           s.push('<rect x="' + bx1.toFixed(1) + '" y="' + mt + '" width="' + (bx2 - bx1).toFixed(1)
-            + '" height="' + ph + '" fill="' + WD_FILL[wdv] + '"/>');
+            + '" height="' + ph + '" class="weekday-fill" fill="url(#week-'+mode+'-'+wdv+')" />');
         }
         bi = bj + 1;
       }
+      s.push('<rect x="'+ml+'" y="'+mt+'" width="'+pw+'" height="'+ph+'" fill="url(#veil-'+mode+')" pointer-events="none"/>');
     }
     for (var gi = 0; gi <= 5; gi++){
       var fr = gi / 5, y = mt + ph * (1 - fr);
-      s.push('<line x1="'+ml+'" y1="'+y.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+y.toFixed(1)+'" stroke="#e5e7eb" stroke-width="1"/>');
+      s.push('<line x1="'+ml+'" y1="'+y.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+y.toFixed(1)+'" stroke="#6c7874" stroke-opacity=".15" stroke-width="1"/>');
       // 刻度数字带 data-f（当前是最大值的几分之几）：点一下就把它设为该轴的纵轴最大值
       yl.push('<span class="yt yt-l ytc" data-mode="'+mode+'" data-axis="w" data-f="'+(gi/5)+'" style="top:'+(y+1).toFixed(1)+'px">'+fmtN(Math.round(wmax*fr))+'</span>');
       yr.push('<span class="yt yt-r ytc" data-mode="'+mode+'" data-axis="k" data-f="'+(gi/5)+'" style="top:'+(y+1).toFixed(1)+'px">'+fmtN(Math.round(kmax*fr))+'</span>');
@@ -650,7 +671,7 @@ window.drawUsage=function(){
     var boxL = document.getElementById(isMin ? 'yaxL' : 'yaxL2'), boxR = document.getElementById(isMin ? 'yaxR' : 'yaxR2');
     if (boxL) boxL.innerHTML = yl.join('');
     if (boxR) boxR.innerHTML = yr.join('');
-    s.push('<line x1="'+ml+'" y1="'+(mt+ph)+'" x2="'+(ml+pw)+'" y2="'+(mt+ph)+'" stroke="#9ca3af" stroke-width="1.2"/>');
+    s.push('<line x1="'+ml+'" y1="'+(mt+ph)+'" x2="'+(ml+pw)+'" y2="'+(mt+ph)+'" stroke="#98a5a0" stroke-width="1.2"/>');
     // 日分隔线 + 日期标注（仅按分钟聚合）：日期画在每天 0:00 数据点的正下方（= 此点以右当天数据的日期）
     // 防重叠：组距很大时（如 1440 分钟=每天一个点）每个点都是 0:00，按点距根本放不下日期。
     // 因此日期文字按「相邻两个标注的文字边界之间至少留 8px」逐个放行——放不下就跳过不标，
@@ -666,7 +687,7 @@ window.drawUsage=function(){
         lastDay = ds3;
         if (mark){
           var x3 = X(i), lw = textW(ds3);
-          s.push('<line x1="'+x3.toFixed(1)+'" y1="'+mt+'" x2="'+x3.toFixed(1)+'" y2="'+(mt+ph)+'" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3 4"/>');
+          s.push('<line x1="'+x3.toFixed(1)+'" y1="'+mt+'" x2="'+x3.toFixed(1)+'" y2="'+(mt+ph)+'" stroke="#bbc9c4" stroke-width="1" stroke-dasharray="3 4"/>');
           if (x3 - lw / 2 >= lastDateRight + 8){
             s.push('<text x="'+x3.toFixed(1)+'" y="'+(mt+ph+42)+'" class="xl xd" text-anchor="middle">'+ds3+'</text>');
             lastDateRight = x3 + lw / 2;
@@ -694,18 +715,18 @@ window.drawUsage=function(){
     // 平均线（勾选后显示）：字=淡蓝实线（左轴高度）、键=淡橙虚线（右轴高度）；
     // 不在线上写「字数/键数」，平均数值标在对应侧坐标轴区域的对应高度（见上方纵轴刻度区）
     if (showAvg && wav > 0){
-      gW.push('<line x1="'+ml+'" y1="'+ywa.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+ywa.toFixed(1)+'" stroke="#93c5fd" stroke-width="1.5"/>');
+      gW.push('<line x1="'+ml+'" y1="'+ywa.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+ywa.toFixed(1)+'" stroke="'+color('words-avg')+'" stroke-width="1.5"/>');
     }
     if (showAvg && kav > 0){
-      gK.push('<line x1="'+ml+'" y1="'+yka.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+yka.toFixed(1)+'" stroke="#fcd34d" stroke-width="1.5" stroke-dasharray="3 3"/>');
+      gK.push('<line x1="'+ml+'" y1="'+yka.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+yka.toFixed(1)+'" stroke="'+color('keys-avg')+'" stroke-width="1.5" stroke-dasharray="3 3"/>');
     }
     // 按键次数折线：实线（2026-10-24 起由虚线改为实线，与上屏字数一样用实线区分颜色）
-    gK.push('<polyline points="'+kp.join(' ')+'" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linejoin="round"/>');
-    gW.push('<polyline points="'+wp.join(' ')+'" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round"/>');
+    gK.push('<polyline points="'+kp.join(' ')+'" fill="none" stroke="'+keys+'" stroke-width="2" stroke-linejoin="round"/>');
+    gW.push('<polyline points="'+wp.join(' ')+'" fill="none" stroke="'+words+'" stroke-width="2.5" stroke-linejoin="round"/>');
     for (i = 0; i < n; i++){
       var x = X(i);
-      gK.push('<circle cx="'+x.toFixed(1)+'" cy="'+Y(pts[i][2], kmax).toFixed(1)+'" r="3.2" fill="#f59e0b"/>');
-      gW.push('<circle cx="'+x.toFixed(1)+'" cy="'+Y(pts[i][1], wmax).toFixed(1)+'" r="3.2" fill="#2563eb"/>');
+      gK.push('<circle cx="'+x.toFixed(1)+'" cy="'+Y(pts[i][2], kmax).toFixed(1)+'" r="3.2" fill="'+keys+'"/>');
+      gW.push('<circle cx="'+x.toFixed(1)+'" cy="'+Y(pts[i][1], wmax).toFixed(1)+'" r="3.2" fill="'+words+'"/>');
     }
     // 悬停命中区（透明大圆，带数据，供 JS 提示框显示）
     for (i = 0; i < n; i++){
@@ -877,29 +898,29 @@ window.drawUsage=function(){
       function YW(v){ return mid - half * (v / topW); }      // 上屏字数：横轴上方
       function YK(v){ return mid + half * (v / topK); }      // 按键次数：横轴下方
       var s = [];
-      var cW = 'style="fill:#2563eb"', cK = 'style="fill:#f59e0b"';
+      var cW = 'style="fill:var(--words-text)"', cK = 'style="fill:var(--keys-text)"';
       // 上下两侧各画 1/2、1 两条参考线，刻度按各自量级标（蓝=字、橙=键）
       for (var j = 1; j <= 2; j++){
         var fr = j / 2, yw = YW(topW * fr), yk = YK(topK * fr);
-        s.push('<line x1="'+ml+'" y1="'+yw.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+yw.toFixed(1)+'" stroke="#e5e7eb" stroke-width="1"/>');
+        s.push('<line x1="'+ml+'" y1="'+yw.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+yw.toFixed(1)+'" stroke="#6c7874" stroke-opacity=".15" stroke-width="1"/>');
         s.push('<text x="'+(ml - 8)+'" y="'+(yw + 4).toFixed(1)+'" class="xl hyt" text-anchor="end" data-haxis="w" data-f="'+fr+'" '+cW+'>'+fmtN(Math.round(topW * fr))+'</text>');
-        s.push('<line x1="'+ml+'" y1="'+yk.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+yk.toFixed(1)+'" stroke="#e5e7eb" stroke-width="1"/>');
+        s.push('<line x1="'+ml+'" y1="'+yk.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+yk.toFixed(1)+'" stroke="#6c7874" stroke-opacity=".15" stroke-width="1"/>');
         s.push('<text x="'+(ml - 8)+'" y="'+(yk + 4).toFixed(1)+'" class="xl hyt" text-anchor="end" data-haxis="k" data-f="'+fr+'" '+cK+'>'+fmtN(Math.round(topK * fr))+'</text>');
       }
       // 中轴（0）：字向上、键向下
-      s.push('<line x1="'+ml+'" y1="'+mid.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+mid.toFixed(1)+'" stroke="#9ca3af" stroke-width="1"/>');
+      s.push('<line x1="'+ml+'" y1="'+mid.toFixed(1)+'" x2="'+(ml+pw)+'" y2="'+mid.toFixed(1)+'" stroke="#98a5a0" stroke-width="1"/>');
       s.push('<text x="'+(ml - 8)+'" y="'+(mid + 4).toFixed(1)+'" class="xl" text-anchor="end">0</text>');
       // 柱子：每个区间同一列，上=上屏字数（向上）、下=按键次数（向下）；超出绘图区的部分裁掉
       var bars = [];
       for (var k2 = 0; k2 < nb; k2++){
         var bx = ml + k2 * gw + (gw - bw) / 2;
         if (wc[k2] > 0){
-          bars.push('<rect x="'+bx.toFixed(1)+'" y="'+YW(wc[k2]).toFixed(1)+'" width="'+bw.toFixed(1)
-            +'" height="'+(mid - YW(wc[k2])).toFixed(1)+'" fill="#2563eb"/>');
+          bars.push('<rect rx="'+Math.min(4,bw*.32).toFixed(1)+'" x="'+bx.toFixed(1)+'" y="'+YW(wc[k2]).toFixed(1)+'" width="'+bw.toFixed(1)
+            +'" height="'+(mid - YW(wc[k2])).toFixed(1)+'" fill="'+words+'"/>');
         }
         if (kc[k2] > 0){
-          bars.push('<rect x="'+bx.toFixed(1)+'" y="'+mid.toFixed(1)+'" width="'+bw.toFixed(1)
-            +'" height="'+(YK(kc[k2]) - mid).toFixed(1)+'" fill="#f59e0b"/>');
+          bars.push('<rect rx="'+Math.min(4,bw*.32).toFixed(1)+'" x="'+bx.toFixed(1)+'" y="'+mid.toFixed(1)+'" width="'+bw.toFixed(1)
+            +'" height="'+(YK(kc[k2]) - mid).toFixed(1)+'" fill="'+keys+'"/>');
         }
       }
       // 命中区：只有「柱子本身」那条矩形可命中（柱与柱之间的空白不弹提示框、也不响应单击）；
@@ -927,9 +948,9 @@ window.drawUsage=function(){
         s.push('<text x="'+(ml + k4 * gw).toFixed(1)+'" y="'+(mid + half + 18).toFixed(1)+'" class="xl" text-anchor="middle">'+fmtN(k4 * bin)+'</text>');
       }
       // 图例（与折线图同一套样式）
-      s.push('<rect x="'+ml+'" y="5" width="11" height="11" fill="#2563eb"/>');
+      s.push('<rect x="'+ml+'" y="5" rx="4" width="11" height="11" fill="'+words+'"/>');
       s.push('<text x="'+(ml + 16)+'" y="15" class="legend">上屏字数</text>');
-      s.push('<rect x="'+(ml + 100)+'" y="5" width="11" height="11" fill="#f59e0b"/>');
+      s.push('<rect x="'+(ml + 100)+'" y="5" rx="4" width="11" height="11" fill="'+keys+'"/>');
       s.push('<text x="'+(ml + 116)+'" y="15" class="legend">按键次数</text>');
       svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
       svg.setAttribute('width', W); svg.setAttribute('height', H);

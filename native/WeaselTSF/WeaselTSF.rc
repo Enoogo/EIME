@@ -73,6 +73,7 @@ BEGIN
         MENUITEM "Typing preferences (&I)", ID_EIME_OPTIONS
         MENUITEM "Expert settings (&A)", ID_EIME_EXPERT
         MENUITEM "Data and backups (&B)", ID_EIME_BACKUP
+        MENUITEM "Storage (&G)", ID_EIME_STORAGE
         MENUITEM SEPARATOR
         MENUITEM "User data sync (&N)",            ID_WEASELTRAY_SYNC
         MENUITEM SEPARATOR
@@ -101,6 +102,7 @@ BEGIN
         MENUITEM "输入偏好 (&I)", ID_EIME_OPTIONS
         MENUITEM "硬核模式 (&A)", ID_EIME_EXPERT
         MENUITEM "数据与备份 (&B)", ID_EIME_BACKUP
+        MENUITEM "存储空间 (&G)", ID_EIME_STORAGE
         MENUITEM SEPARATOR
         MENUITEM "用戶資料同步 (&N)",                 ID_WEASELTRAY_SYNC
         MENUITEM SEPARATOR
@@ -129,6 +131,7 @@ BEGIN
         MENUITEM "输入偏好 (&I)", ID_EIME_OPTIONS
         MENUITEM "硬核模式 (&A)", ID_EIME_EXPERT
         MENUITEM "数据与备份 (&B)", ID_EIME_BACKUP
+        MENUITEM "存储空间 (&G)", ID_EIME_STORAGE
         MENUITEM SEPARATOR
         MENUITEM "用户资料同步 (&N)",                 ID_WEASELTRAY_SYNC
         MENUITEM SEPARATOR

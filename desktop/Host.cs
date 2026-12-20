@@ -34,7 +34,7 @@ sealed partial class Studio : Form {
     }
     Studio(string[] args) {
         string arg = args.Length==0 ? "" : args[0];
-        section = arg=="/dict" ? "dict" : arg=="/stats" ? "stats" : arg=="/expert" ? "expert" : arg=="/options" ? "options" : arg=="/backup" ? "backup" : "home";
+        section = arg=="/dict" ? "dict" : arg=="/stats" ? "stats" : arg=="/expert" ? "expert" : arg=="/options" ? "options" : arg=="/backup" ? "backup" : arg=="/storage" ? "storage" : "home";
 #if PREVIEW
         profile=Path.Combine(home,"..","preview","EIME");
         local=Path.Combine(home,"..","preview","local");
@@ -120,6 +120,8 @@ sealed partial class Studio : Form {
         switch(op) {
         case "dirty": unsaved=Convert.ToBoolean(data["value"]);return true;
         case "load": return State();
+        case "storage": return await ScanAsync();
+        case "location": return AccessLocation(data);
         case "today": return await Task.Run(()=>Today());
         case "stats": return await Task.Run(()=>ReadStats());
         case "detail": return await Task.Run(()=>Detail(data));

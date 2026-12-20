@@ -15,7 +15,7 @@ int main(int argc,char** argv) {
   if(!client.Echo()) return 3;
   if(argc>1 && std::string(argv[1])=="menu"){
     for(auto id : {ID_WEASELTRAY_SETTINGS,ID_WEASELTRAY_DICT_MANAGEMENT,ID_EIME_STATS,
-                   ID_EIME_EXPERT,ID_EIME_OPTIONS,ID_EIME_BACKUP}){
+                   ID_EIME_EXPERT,ID_EIME_OPTIONS,ID_EIME_BACKUP,ID_EIME_STORAGE}){
       client.TrayCommand(id);
       Sleep(300);
     }

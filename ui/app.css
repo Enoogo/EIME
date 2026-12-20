@@ -78,3 +78,36 @@ details[open]>summary{padding-bottom:12px}.previewtitle{color:var(--primary);fon
 @media(max-width:1060px){:root{--rail:178px}aside{padding:24px 10px}aside button{padding-left:14px;gap:12px}.layout{grid-template-columns:1fr}.sticky{position:static}.brand{padding-left:10px}.box{padding:18px}.tablebox{padding:0}.metrics{gap:10px}.metrics .card{padding:15px}.hero{padding:24px}}
 @media(max-height:660px){aside{padding-top:14px;padding-bottom:8px}.brand{padding-bottom:18px}aside button{height:44px}.bottom{padding-top:8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+aside{overflow:auto}
+.disk-hero{background:linear-gradient(112deg,#dbf4e7,#edf5f0);padding:23px 26px;color:#173e34;margin-bottom:24px}
+.disk-totals,.disk-tools,.disk-bar,.disk-actions,.disk-date,.disk-legend,.disk-legend button,.disk-row summary,.file-row{display:flex;align-items:center}
+.disk-totals{gap:48px;flex-wrap:wrap;margin-bottom:20px}.disk-totals>div{display:grid;gap:2px}
+.disk-totals span{font-size:14px}.disk-totals strong{font-size:30px;line-height:1.32;letter-spacing:-.5px;font-weight:600}.disk-totals .disk-date{display:grid;gap:6px;margin-left:auto;justify-items:end}.disk-date .tabs{background:#d6e9df}.disk-date .tabs button{min-height:33px;padding:0 15px;font-size:13px}.disk-date>small{padding-right:10px}
+.disk-date svg{width:16px}.disk-bar{gap:3px;height:14px;border-radius:10px;overflow:hidden;background:#d6e6dc}
+.disk-bar span{height:14px;border-radius:4px;flex-shrink:1}.disk-bar span[style*="width:0%;"]{display:none}
+.disk-legend{gap:6px 15px;flex-wrap:wrap;margin:14px -6px -6px}
+.disk-legend button{color:var(--muted);font-size:13px;font-weight:400;padding:4px 6px;gap:7px;min-height:32px}
+.disk-legend strong{font-weight:600;color:var(--ink)}.disk-legend b{width:10px;height:10px;border-radius:50%}
+.disk-tools select{font-size:14px;border:1px solid #bdcec6}
+#diskRows{padding:4px 22px}
+.disk-row{position:relative;border-top:1px solid var(--line)}
+.disk-row:first-child,.disk-group+.disk-row{border-top:none}.disk-row details{margin:0}
+.disk-row summary{gap:14px;min-height:92px;padding:13px 95px 13px 0;font-size:14px;outline-offset:-2px}
+.disk-row summary:after{display:none}.disk-row summary:hover b{color:var(--primary)}
+.disk-row summary>svg{width:18px;color:var(--muted);transition:transform .15s}
+.disk-row details[open] summary>svg{transform:rotate(90deg)}
+.disk-dot{display:grid;place-items:center;width:43px;height:43px;background:color-mix(in srgb,var(--swatch) 11%,white);color:var(--swatch);border-radius:15px;flex:none}
+.disk-dot svg{width:22px;height:22px}
+.disk-title{flex:1;min-width:0}.disk-title b{font-size:16px;font-weight:600}
+.disk-title small{display:inline-block;margin-left:12px;font-weight:400;font-size:12px}
+.disk-path{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);margin-top:4px;font-weight:400;font-size:13px;font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}
+.disk-size{font-size:16px;white-space:nowrap;font-weight:600}
+.disk-row>.disk-actions{position:absolute;top:26px;right:0}
+.disk-actions .icon{width:36px;color:var(--primary)}.disk-actions .icon svg{width:18px}
+.disk-group{padding-top:18px;color:var(--primary)}
+.disk-body{background:#f0f5f1;border-radius:18px;margin:0 0 16px;padding:16px 20px;max-height:410px;overflow:auto}
+.disk-full{overflow-wrap:anywhere;font-size:14px;color:#234f44;margin:4px 0 14px}
+.file-row{gap:18px;min-height:46px;font-size:13px}.file-row+.file-row{border-top:1px solid #d6e6dc}
+.file-row>span{flex:1;overflow-wrap:anywhere}.file-row b{white-space:nowrap}
+@media(max-width:1100px){.disk-totals{gap:16px 36px}.disk-legend{gap:6px}.disk-totals strong{font-size:25px}.disk-title small{display:block;margin-left:0}.disk-row summary{gap:10px;padding-right:80px}#diskRows{padding:0 14px}}
+@media(max-width:820px){.disk-totals .disk-date{display:flex;flex-wrap:wrap;margin-left:0}.disk-totals{gap:14px}.disk-dot{display:none}.disk-tools .spacer{display:none}.disk-tools select{padding:8px}.disk-actions .icon{width:32px}.disk-size{font-size:14px}}

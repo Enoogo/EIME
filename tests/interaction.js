@@ -9,6 +9,16 @@
  const fire=(k,v)=>{let el=$('#opt-'+k);if(el.type==='checkbox')el.checked=v;else el.value=v;el.dispatchEvent(new Event('input'))};
  const assert=(condition,message)=>{if(!condition)throw Error(message)};
  try {
+   await go('storage');
+   assert($$('.disk-row').length===19,'storage rows');
+   assert($('#usageTotal').textContent.length>2,'usage total');
+   $('#physical').click();
+   assert($('#physical').getAttribute('aria-pressed')==='true' && $('#usageTotal').textContent!=='0 B','allocated display');
+   $('#logical').click();
+   $('#diskFilter').value='时间戳';$('#diskFilter').dispatchEvent(new Event('input'));
+   assert($$('.disk-row').length===1,'disk filter');
+   $('.disk-row summary').click();
+   assert($('.file-row')?.textContent.includes('.times'),'file drilldown');
    await go('dict');
    for(const [tab,text,code] of [['learn','春日来信','chun ri lai xin'],['fixed','EIME 测试短语','eimetest']]){
      $('#'+tab).click();$('#add').click();
@@ -26,8 +36,15 @@
    await go('stats'); for(let i=0;i<60&&!$('iframe').contentDocument?.querySelector('#dagsvg .hit');i++)await wait(100);
    const f=$('iframe').contentDocument,g=id=>f.getElementById(id);
    assert(f.querySelectorAll('#dagsvg .hit').length===120,'day points '+f.querySelectorAll('#dagsvg .hit').length+' '+f.body.innerText.slice(0,400));
+   assert(f.querySelectorAll('#dagsvg [id^="week-"]').length===7,'weekly gradients');
+   assert(f.querySelectorAll('.pane-dagg .week-key b').length===7,'weekday legend');
+   g('dWdChk').click();await wait(200);
+   assert(!f.querySelector('#dagsvg .weekday-fill')&&f.querySelector('.pane-dagg .week-key').hidden,'week colors off');
+   g('dWdChk').click();await wait(200);
+   assert(f.querySelector('#dagsvg .weekday-fill'),'weekday fill restored');
+   assert(f.querySelector('#hsvg rect[fill="#3e64b4"]')&&f.querySelector('#hsvg rect[fill="#c15a21"]'),'bar palette');
    g('s-min').click();await wait(350);
-   assert(f.querySelector('#minsvg polyline')?.getAttribute('stroke')==='#f59e0b','minute line');
+   assert(f.querySelector('#minsvg polyline')?.getAttribute('stroke')==='#c15a21','minute line');
    assert(f.querySelector('#hsvg .hhit'),'histogram');
    assert(f.querySelectorAll('#matrix button').length===168,'activity matrix');
    g('rhythmMetric').value='keys';g('rhythmMetric').dispatchEvent(new Event('change'));

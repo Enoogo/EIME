@@ -20,7 +20,7 @@ def verify(app=APP):
             assert menu.value,(filename,resource)
             popup=ptr(dll.GetSubMenu(menu,0))
             ids=[dll.GetMenuItemID(popup,i) for i in range(dll.GetMenuItemCount(popup))]
-            assert ids[:6]==[40008,40010,40017,40019,40018,40020],(filename,resource,ids)
+            assert ids[:7]==[40008,40010,40017,40019,40018,40020,40021],(filename,resource,ids)
             dll.DestroyMenu(menu)
         kernel.FreeLibrary(handle)
     print('Tray and language bar resources OK')

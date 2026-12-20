@@ -9,6 +9,8 @@ const paths={
  stats:'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
  options:'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h2m4 0h12M8 4v4m9 2v4M5 16v4',
  expert:'M8 5l-6 7 6 7m8-14 6 7-6 7M14 3l-4 18',
+ storage:'M4 4h16l2 10v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-5zM2 14h20M6 17h.1m3 0h.1',
+ copy:'M9 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM3 16V4a2 2 0 0 1 2-2h10',
  backup:'M4 5v5h5m-5 0a8 8 0 118 10 8 8 0 01-6-3m6-10v5l3 2',
  help:'M21 12a9 9 0 11-18 0 9 9 0 1118 0M9 9a3 3 0 116 0c0 2-3 2-3 5m0 3h.01',
  folder:'M2 6a2 2 0 012-2h6l2 3h8a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2z',
@@ -70,7 +72,7 @@ function confirmBox(title,body,action='确定') {
    modal.returnValue='';modal.showModal();
  });
 }
-const labels={home:'概览',dict:'我的词库',stats:'输入统计',options:'输入偏好',expert:'硬核模式',backup:'数据与备份'};
+const labels={home:'概览',dict:'我的词库',stats:'输入统计',options:'输入偏好',expert:'硬核模式',backup:'数据与备份',storage:'存储空间'};
 async function go(key) {
  if(dirty&&!await confirmBox('放弃未保存的修改？','离开后，当前页面的修改会丢失。','放弃修改'))return;
  setDirty(false);current=key;
@@ -80,6 +82,7 @@ async function go(key) {
  if(key==='dict')return dictionary();
  if(key==='options'||key==='expert')return options(key==='expert');
  if(key==='backup')return backups();
+ if(key==='storage')return storageView();
  await overview();
 }
 const art=`<svg viewBox="0 0 254 160" fill="none" aria-hidden="true">

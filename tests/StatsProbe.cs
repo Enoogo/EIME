@@ -61,6 +61,16 @@ sealed partial class Studio {
         var stats=json.Deserialize<Map>(json.Serialize(Today()));
         Require(Convert.ToInt32(stats["words"])==12&&Convert.ToInt32(stats["keys"])==22,"today and query rollback");
         Atomic(counter,old);
+        var disk=ScanUsage();
+        Require(disk.groups.Count==19 && disk.program>0 && disk.user>0,"storage categories");
+        Require(disk.groups.Single(b=>b.id=="phrase").size==new FileInfo(At("custom_phrase.txt")).Length,"phrase size");
+        Require(disk.groups.Single(b=>b.id=="times").size==Directory.GetFiles(At("stats"),"*.times").Sum(name=>new FileInfo(name).Length),"timestamps size");
+        Require(disk.userAllocated>0 && disk.programAllocated>0,"allocated byte counts");
+        Require(disk.userAllocated==disk.groups.Where(b=>b.id!="program").Sum(b=>b.allocated),"disk allocation accounting");
+        Require(disk.user==disk.groups.Where(b=>b.id!="program").Sum(b=>b.size),"storage accounting");
+        bool denied=false;
+        try{AccessLocation(new Map{{"id","untrusted"},{"action","open"}});}catch(Exception){denied=true;}
+        Require(denied,"unknown paths rejected");
         var original=Snapshot();
         Require(Revision(original)==Revision(Snapshot()),"stable revision");
         var invalid=new Map{{"revision","stale"},{"files",new Map{{"settings.yaml","view: minute"}}}};

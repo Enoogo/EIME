@@ -20,10 +20,10 @@ def test():
     try:
         subprocess.run([exe,'menu'],cwd=area,env=env,timeout=30,check=True)
         for _ in range(40):
-            if (area/'routes.txt').exists() and len((area/'routes.txt').read_text().splitlines())>=6:break
+            if (area/'routes.txt').exists() and len((area/'routes.txt').read_text().splitlines())>=7:break
             time.sleep(.25)
         items=(area/'routes.txt').read_text().splitlines()
-        assert sorted(items)==sorted(['/home','/dict','/stats','/expert','/options','/backup']),items
+        assert sorted(items)==sorted(['/home','/dict','/stats','/expert','/options','/backup','/storage']),items
         print('Native menu routes OK:',items)
     finally:
         if server.poll() is None:

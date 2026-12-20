@@ -8,6 +8,10 @@
     await go('options');await shot('options');
     await go('expert');await shot('expert');
     await go('backup');await shot('backup');
+    await go('storage');await shot('storage');
+    $('#physical').click();
+    $('#diskFilter').value='时间戳';$('#diskFilter').dispatchEvent(new Event('input'));
+    $('.disk-row summary').click();await shot('storage-files');
     await go('stats');await wait(1200);
     const f=$('iframe').contentDocument;const g=id=>f.getElementById(id);
     if(!f.querySelector('#dagsvg .hit'))throw Error('no day chart '+g('messageRange').textContent);

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        install: [clean, upgrade]
+        install: [clean, custom, upgrade, relocate]
     steps:
       - name: Get exact public release and verify integrity
         shell: pwsh
@@ -34,12 +34,12 @@ jobs:
           if ((Get-FileHash setup.exe).Hash -ne $env:EXPECTED) { throw 'Digest mismatch' }
           Write-Output "Verified SHA256 $env:EXPECTED"
       - name: Prepare previous version and local fixture
-        if: matrix.install == 'upgrade'
+        if: matrix.install == 'upgrade' || matrix.install == 'relocate'
         shell: pwsh
         run: |
-          $url="https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.0.1/EIME-1.0.1-Windows-x64-Setup.exe"
+          $url="https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.1.0/EIME-1.1.0-Windows-x64-Setup.exe"
           Invoke-WebRequest $url -OutFile baseline.exe
-          if ((Get-FileHash baseline.exe).Hash -ne '439c563d3c281e2f3c0f0b0c5b2e3a324946513497946d4ec91e56f94e636f16') { throw 'Baseline checksum mismatch' }
+          if ((Get-FileHash baseline.exe).Hash -ne 'dbf1596d8f4de4334eab47a3e43f69b497ea5f5f9487abd8f241d9a4b50105e2') { throw 'Baseline checksum mismatch' }
           $p=Start-Process -FilePath .\baseline.exe -ArgumentList '/S' -WindowStyle Hidden -PassThru
           if (!$p.WaitForExit(180000) -or $p.ExitCode -ne 0) { throw 'Previous version failed' }
           Add-Content -LiteralPath "$env:APPDATA\EIME\custom_phrase.txt" -Value "UpgradeProbe`tupgradeprobe`t10000" -Encoding utf8
@@ -51,8 +51,24 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $ver=$env:TAG.Substring(1)
-          $bin=Join-Path $env:ProgramFiles "EIME\v$ver"
-          $p=Start-Process -FilePath .\setup.exe -ArgumentList '/S' -PassThru -WindowStyle Hidden
+          $mode='${{ matrix.install }}'
+          $folder=Join-Path $env:ProgramFiles 'EIME'
+          $arguments='/S'
+          if ($mode -in @('custom','relocate')) {
+            $folder='D:\自选路径 (测试)\EIME Input'
+            $arguments="/S /D=$folder"
+            if ($mode -eq 'custom') {
+              $occupied='D:\EIME-test-occupied'
+              New-Item -ItemType Directory -Path $occupied | Out-Null
+              Set-Content "$occupied\control.txt" 'Sentinel'
+              $probe=Start-Process -FilePath .\setup.exe -ArgumentList "/S /D=$occupied" -WindowStyle Hidden -PassThru
+              if (!$probe.WaitForExit(30000) -or $probe.ExitCode -eq 0) { throw 'Occupied destination accepted' }
+              if ((Get-Content "$occupied\control.txt") -ne 'Sentinel' -or (Get-ChildItem $occupied).Count -ne 1) {throw 'Unrelated data changed'}
+              New-Item -ItemType Directory -Path $folder -Force | Out-Null
+            }
+          }
+          $bin=Join-Path $folder "v$ver"
+          $p=Start-Process -FilePath .\setup.exe -ArgumentList $arguments -PassThru -WindowStyle Hidden
           if (!$p.WaitForExit(180000)) { throw 'Installer timeout' }
           Write-Output "Setup exit code $($p.ExitCode)"
           if ($p.ExitCode -ne 0) {
@@ -87,13 +103,27 @@ jobs:
           Get-Process EimeServer -ErrorAction Stop | Select-Object Name,WorkingSet64
           $expected=Join-Path $bin 'EimeServer.exe'
           if ((Get-Process EimeServer).Path -ne $expected) { throw 'Unexpected server version' }
-          if ('${{ matrix.install }}' -eq 'upgrade' -and !(Select-String -Path "$env:APPDATA\EIME\custom_phrase.txt" -SimpleMatch 'UpgradeProbe')) { throw 'Custom phrase lost' }
-          Write-Output 'Installation and redeploy succeeded'
+          if ($mode -in @('upgrade','relocate') -and !(Select-String -Path "$env:APPDATA\EIME\custom_phrase.txt" -SimpleMatch 'UpgradeProbe')) { throw 'Custom phrase lost' }
+          if ((Get-ItemProperty $key).InstallLocation -ne $folder) {throw 'Unexpected InstallLocation'}
+          $startup=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run').'Enoogo.EIME'
+          if ($startup -ne ('"'+$expected+'"')) {throw "Wrong startup path $startup"}
+          $sm=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'EIME\存储空间.lnk'
+          $link=(New-Object -ComObject WScript.Shell).CreateShortcut($sm)
+          if ($link.TargetPath -ne "$bin\EIME.exe" -or $link.Arguments -ne '/storage') { throw 'Broken storage shortcut' }
+          if ($mode -eq 'custom') {
+            # No /D switch on repair. It should reuse the registry location.
+            $p=Start-Process -FilePath .\setup.exe -ArgumentList '/S' -PassThru -WindowStyle Hidden
+            if (!$p.WaitForExit(120000) -or $p.ExitCode -ne 0) { throw 'Custom location repair failed' }
+            if ((Get-ItemProperty $key).InstallLocation -ne $folder) {throw 'Repair lost custom location'}
+          }
+          Write-Output "Installation and redeploy succeeded at $folder"
       - name: Uninstall and confirm profile retention
         if: always()
         shell: pwsh
         run: |
-          $file=Join-Path $env:ProgramFiles 'EIME\Uninstall.exe'
+          $app=(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Enoogo.EIME').InstallLocation
+          $file=Join-Path $app 'Uninstall.exe'
+          if ($app -notin @((Join-Path $env:ProgramFiles 'EIME'),'D:\自选路径 (测试)\EIME Input')) {throw 'Unexpected uninstall path'}
           if (!(Test-Path $file)) { throw 'No uninstaller created' }
           $p=Start-Process -FilePath $file -ArgumentList '/S' -WindowStyle Hidden -PassThru
           if (!$p.WaitForExit(60000)) { throw 'Uninstall timeout' }
@@ -107,4 +137,5 @@ jobs:
           }
           if (!(Test-Path "$env:APPDATA\EIME\custom_phrase.txt")) { throw 'User data missing' }
           if (Get-Process EimeServer -ErrorAction SilentlyContinue) { throw 'Stale service' }
+          if (Test-Path "$app\Uninstall.exe") {throw 'Uninstaller still present'}
           Write-Output 'Uninstalled. User data retained.'

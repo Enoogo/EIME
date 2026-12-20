@@ -9,6 +9,10 @@ def package():
     os.chdir(ROOT)
     assert re.fullmatch(r'\d+\.\d+\.\d+',VERSION)
     DIST.mkdir(exist_ok=True)
+    from desktop import CSC
+    run([CSC,'/nologo','/utf8output','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
+         '/out:'+str(OUT/'EimeLocation.exe'),ROOT/'installer/Location.cs'])
+    run([sys.executable,'tests/location.py'])
     payload=OUT/'payload'
     if payload.exists():
         assert payload.resolve().parent==OUT.resolve() and not payload.is_symlink()
@@ -36,7 +40,7 @@ def package():
             assert str(ROOT).lower().encode(encoding) not in blob, 'Build path in '+binary.name
     dirs=sorted([d.relative_to(payload) for d in payload.rglob('*') if d.is_dir()],key=lambda p:len(p.parts),reverse=True)
     with (OUT/'remove.nsh').open('w',encoding='utf-8-sig') as f:
-        for v in dict.fromkeys(['1.0.0','1.0.1',VERSION]):
+        for v in dict.fromkeys(['1.0.0','1.0.1','1.1.0',VERSION]):
             prefix='${ROOT}\\v'+v
             for p in paths:print(f'  Delete /REBOOTOK "{prefix}\\{p}"',file=f)
             for p in dirs:print(f'  RMDir /REBOOTOK "{prefix}\\{p}"',file=f)
@@ -45,6 +49,7 @@ def package():
     exe=DIST/f'EIME-{VERSION}-Windows-x64-Setup.exe'
     dest=OUT/('extract-'+uuid.uuid4().hex[:8])
     subprocess.run([TOOLS/'reference/7z.exe','x',exe,'-o'+str(dest),'-y'],check=True,stdout=subprocess.DEVNULL)
+    assert digest(next(dest.rglob('EimeLocation.exe')))==digest(OUT/'EimeLocation.exe')
     extracted=next(dest.rglob('EIME.exe')).parent
     for p in paths:
         assert digest(extracted/p)==digest(payload/p),p

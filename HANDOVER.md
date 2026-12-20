@@ -85,8 +85,10 @@ python build/release.py
 | `python build/native.py tsf` | 更新两种架构的 TSF DLL |
 | `python build/native.py server` | 更新 x64 服务和依赖 |
 | `python build/native.py` | 完整原生构建，按文件时间复用对象 |
+| `python tests/wizard.py` | 从正式安装器提取目录页声明，在没有安装段的预览程序中生成选址截图 |
+| `python tests/location.py` | 验证选址规则，要求先执行打包脚本编译临时选址工具 |
 | `python tests/com.py` | 不写注册表测试 COM 工厂和接口 |
-| `python tests/menus.py` | 校验默认开启通知区图标，以一次性宿主验证六项菜单路由 |
+| `python tests/menus.py` | 校验默认开启通知区图标，以一次性宿主验证七项菜单路由 |
 | `python tests/regression.py` | 检查在线部署、计数开关、关闭时间记录、加密的选词明细与退出刷新 |
 | `python tests/engine.py` | 用全新 APPDATA 验证部署、候选、上屏、查询、计数和 600 次往返 |
 | `python tests/interaction.py` | 先跑旧数据、快速计数、选词解码、写入冲突测试，再打开隔离的隐藏 WebView2 测试窗，编辑词库及偏好，部署后由真实引擎确认 |
@@ -120,6 +122,14 @@ python build/release.py
 ### 敏感配置和回归数据
 
 发布前复核 `private`、`out`、`tools`、`dist` 均未被 Git 追踪，手动选择安装包和同名摘要作为发布资产。个人短语和个人版安装程序只放在 `private`，不得上传公共仓库。不要提交 `.pinyin`、`.times`、`.counts`、明细副本、旧目录关联、WebView2 缓存或未核对的截图。`tests/preview.py` 用模拟拼音创建受保护的演示数据，截图应显示这些示例，不能挂载现用个人目录。
+
+### 1.2.0 选址与存储检查
+
+- `installer/Location.cs` 由构建机自带的 .NET Framework 编译器生成 `out/EimeLocation.exe`。安装器将其放入临时插件目录。打包后也会验证该文件的 SHA-256。
+- 静默部署可在一次性测试机上执行 `EIME-1.2.0-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
+- 运行 `python tests/interaction.py` 会核对存储分类、时间戳大小、分配空间、路径句柄和图表颜色。`python tests/preview.py` 会刷新存储总览和明细截图。预览报告对本机路径做替换，仍需人工检查。
+- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.1.0 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
+- 调整颜色先改 `ui/chart.css` 的系列色与文字色，再改 `ui/statistics.js` 的星期色板。`ui/chart.js` 的 SVG 直接读取样式变量。修改颜色后同步检查 UI 断言与说明文档。
 
 ## 8　进一步完善
 
