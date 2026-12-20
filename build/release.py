@@ -22,4 +22,3 @@ def build():
     run([sys.executable,'tests/engine.py',exe])
     print('EIME release tests passed.')
 if __name__=='__main__':build()
-

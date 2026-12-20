@@ -40,7 +40,15 @@ jobs:
           $p=Start-Process -FilePath .\setup.exe -ArgumentList '/S' -PassThru -WindowStyle Hidden
           if (!$p.WaitForExit(180000)) { throw 'Installer timeout' }
           Write-Output "Setup exit code $($p.ExitCode)"
-          if ($p.ExitCode -ne 0) { throw "Installation failed $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) {
+            Write-Output $bin
+            foreach ($hive in 'Registry32','Registry64') {
+              $key=[Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine',$hive)
+              $key.OpenSubKey('SOFTWARE\Classes\CLSID\{A218723A-736B-5B8A-8092-596A43CC2DDE}\InprocServer32')?.GetValue('')
+              $key.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall\Enoogo.EIME')?.GetValue('DisplayVersion')
+            }
+            throw "Installation failed $($p.ExitCode)"
+          }
           $clsid='{A218723A-736B-5B8A-8092-596A43CC2DDE}'
           $tip='{0555284F-9D6B-539A-B851-720B8550AEC7}'
           foreach ($arch in 'x86','x64') {

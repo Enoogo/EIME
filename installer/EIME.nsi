@@ -72,10 +72,18 @@ Section "EIME"
   ${If} $Machine == 0
     DetailPrint "正在注册 EIME。请允许 Windows 的管理员授权请求。"
     ClearErrors
-    ExecShellWait "runas" "$EXEPATH" "/S /MACHINE" SW_SHOWNORMAL $0
-    ${If} ${Errors}
-    ${OrIf} $0 != 0
-      MessageBox MB_ICONSTOP "未能完成系统注册。请检查管理员权限或关闭已打开的 EIME 设置后重试。" /SD IDOK
+    ExecShellWait "runas" "$EXEPATH" "/S /MACHINE" SW_SHOWNORMAL
+    ; Check the actual registration in both views. A ShellExecute result isn't
+    ; a reliable indication of what the elevated phase installed.
+    SetRegView 32
+    ReadRegStr $5 HKLM "SOFTWARE\Classes\CLSID\{A218723A-736B-5B8A-8092-596A43CC2DDE}\InprocServer32" ""
+    SetRegView 64
+    ReadRegStr $6 HKLM "SOFTWARE\Classes\CLSID\{A218723A-736B-5B8A-8092-596A43CC2DDE}\InprocServer32" ""
+    ReadRegStr $7 HKLM "${ARP}" "DisplayVersion"
+    ${If} $5 != "${BIN}\Eimex86.dll"
+    ${OrIf} $6 != "${BIN}\Eimex64.dll"
+    ${OrIf} $7 != "${VERSION}"
+      MessageBox MB_ICONSTOP "未能完成系统注册。请检查管理员授权、WebView2 安装状态及输入组件后重试。" /SD IDOK
       SetErrorLevel 11
       Abort
     ${EndIf}
@@ -164,7 +172,7 @@ Function un.onInit
   UserInfo::GetAccountType
   Pop $0
   ${If} $0 != "Admin"
-    ExecShellWait "runas" "${ROOT}\Uninstall.exe" "" SW_SHOWNORMAL $1
+    ExecShellWait "runas" "${ROOT}\Uninstall.exe" "" SW_SHOWNORMAL
     Quit
   ${EndIf}
 FunctionEnd

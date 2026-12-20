@@ -155,5 +155,3 @@ sealed partial class Studio : Form {
     }
 }
 }
-
-

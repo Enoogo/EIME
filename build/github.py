@@ -59,6 +59,7 @@ def status():
     if runs:
         for job in api('/actions/runs/'+str(runs[0]['id'])+'/jobs')['jobs']:
             for s in job['steps']:print(s['name'],s['status'],s['conclusion'])
+        if not any(job['steps'] for job in api('/actions/runs/'+str(runs[0]['id'])+'/jobs')['jobs']):return runs
         for ann in api('/check-runs/'+str(job['id'])+'/annotations'):
             print(ann['message'][:1200])
     return runs

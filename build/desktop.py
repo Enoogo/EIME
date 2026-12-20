@@ -28,4 +28,3 @@ def desktop(preview=False):
         shutil.copytree(ROOT/name,APP/name,dirs_exist_ok=True)
     shutil.copyfile(ROOT/'LICENSE',APP/'LICENSE.txt')
 if __name__=='__main__': desktop('--preview' in sys.argv)
-
