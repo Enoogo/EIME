@@ -20,6 +20,7 @@ def build():
     run([sys.executable,'tests/preview.py'])
     package()
     exe=Path((OUT/'verified.txt').read_text(encoding='utf-8'))
+    run([sys.executable,'tests/unicode_path.py',exe])
     run([sys.executable,'tests/com.py',exe])
     run([sys.executable,'tests/engine.py',exe])
     print('EIME release tests passed.')

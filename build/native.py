@@ -76,6 +76,8 @@ def arch_build(arch,stage):
         exec_tool(['rc','/nologo','/c65001',*['/d'+d for d in macros],'/fo'+str(res),name+'.rc'],SRC/name)
         return res
     def link(file,inputs,flags):
+        if file.endswith('.exe'):
+            flags=[*flags,'/MANIFESTINPUT:'+str(SRC/'utf8.manifest')]
         exec_tool(['link','/nologo','/OPT:REF','/OPT:ICF','/DYNAMICBASE','/NXCOMPAT','/MANIFEST:EMBED',
                   '/OUT:'+str(APP/file),*inputs,boostlib,*flags,
                   *[x+'.lib' for x in 'advapi32 comdlg32 comctl32 user32 kernel32 gdi32 shell32 ole32 oleaut32 uuid imm32 usp10 shlwapi version shcore gdiplus d2d1 dwrite dwmapi windowscodecs uxtheme'.split()]])

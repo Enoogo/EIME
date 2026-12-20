@@ -40,7 +40,7 @@ def package():
             assert str(ROOT).lower().encode(encoding) not in blob, 'Build path in '+binary.name
     dirs=sorted([d.relative_to(payload) for d in payload.rglob('*') if d.is_dir()],key=lambda p:len(p.parts),reverse=True)
     with (OUT/'remove.nsh').open('w',encoding='utf-8-sig') as f:
-        for v in dict.fromkeys(['1.0.0','1.0.1','1.1.0',VERSION]):
+        for v in dict.fromkeys(['1.0.0','1.0.1','1.1.0','1.2.0',VERSION]):
             prefix='${ROOT}\\v'+v
             for p in paths:print(f'  Delete /REBOOTOK "{prefix}\\{p}"',file=f)
             for p in dirs:print(f'  RMDir /REBOOTOK "{prefix}\\{p}"',file=f)

@@ -71,18 +71,6 @@ jobs:
           $p=Start-Process -FilePath .\setup.exe -ArgumentList $arguments -PassThru -WindowStyle Hidden
           if (!$p.WaitForExit(180000)) { throw 'Installer timeout' }
           Write-Output "Setup exit code $($p.ExitCode)"
-          $sm=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'EIME\存储空间.lnk'
-          $links=New-Object -ComObject WScript.Shell
-          foreach($parent in @('CommonPrograms','Programs')) {
-            $folderRoot=Join-Path ([Environment]::GetFolderPath($parent)) 'EIME'
-            Write-Host "Checking $folderRoot"
-            if (Test-Path $folderRoot) {
-              foreach ($item in Get-ChildItem -LiteralPath $folderRoot -Filter '*.lnk') {
-                $link=$links.CreateShortcut($item.FullName)
-                Write-Host "Link $($item.Name) -> $($link.TargetPath) [$($link.Arguments)]"
-              }
-            }
-          }
           if ($p.ExitCode -ne 0) {
             Write-Output $bin
             if(Test-Path "$bin\EimeDeploy.exe") {
@@ -123,10 +111,29 @@ jobs:
           if ((Get-ItemProperty $key).InstallLocation -ne $folder) {throw 'Unexpected InstallLocation'}
           $startup=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run').'Enoogo.EIME'
           if ($startup -ne ('"'+$expected+'"')) {throw "Wrong startup path $startup"}
-          $sm=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'EIME\存储空间.lnk'
-          $link=(New-Object -ComObject WScript.Shell).CreateShortcut($sm)
-          Write-Host "Storage shortcut $sm -> $($link.TargetPath) [$($link.Arguments)]"
-          if ($link.TargetPath -ne "$bin\EIME.exe" -or $link.Arguments -ne '/storage') { throw 'Broken storage shortcut' }
+          # Read Unicode shortcuts with the Shell namespace. WScript.Shell
+          # may return empty strings for non-ACP shortcut names on en-US hosts.
+          $sm=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'EIME'
+          $shell=New-Object -ComObject Shell.Application
+          $dir=$shell.NameSpace($sm)
+          foreach ($row in @(
+            @{Name='EIME 设置';Exe='EIME.exe';Args=''},
+            @{Name='存储空间';Exe='EIME.exe';Args='/storage'},
+            @{Name='输入统计';Exe='EIME.exe';Args='/stats'},
+            @{Name='我的词库';Exe='EIME.exe';Args='/dict'},
+            @{Name='重新部署';Exe='EimeDeploy.exe';Args='/deploy'},
+            @{Name='启动输入服务';Exe='EimeServer.exe';Args=''}
+          )) {
+            $fileName=$row.Name+'.lnk'
+            $path=Join-Path $sm $fileName
+            if (!(Test-Path -LiteralPath $path)) {throw "Missing shortcut $path"}
+            $item=$dir.ParseName($fileName)
+            $link=$item.GetLink
+            Write-Host "Storage shortcut $fileName -> $($link.Path) [$($link.Arguments)]"
+            if ($link.Path -ne (Join-Path $bin $row.Exe) -or [string]$link.Arguments -ne $row.Args) {
+              throw "Shortcut mismatch for $fileName"
+            }
+          }
           if ($mode -eq 'custom') {
             # No /D switch on repair. It should reuse the registry location.
             $p=Start-Process -FilePath .\setup.exe -ArgumentList '/S' -PassThru -WindowStyle Hidden

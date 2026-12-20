@@ -53,8 +53,12 @@ Var Machine
 Var PriorRoot
 Var PriorVersion
 Function VerifyLocation
-  GetFullPathName $0 "$INSTDIR"
-  StrCpy $INSTDIR "$0"
+  ; Keep a not-yet-created target intact. Location.cs validates the entire
+  ; normalized absolute path and checks every existing ancestor for links.
+  StrCpy $0 "$INSTDIR" 1 -1
+  ${If} $0 == "\"
+    StrCpy $INSTDIR "$INSTDIR" -1
+  ${EndIf}
   StrCpy $9 25
   ClearErrors
   ExecWait '"$PLUGINSDIR\EimeLocation.exe" check "$INSTDIR"' $9
