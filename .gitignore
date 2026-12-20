@@ -1,0 +1,6 @@
+/tools/
+/out/
+/dist/
+/private/
+__pycache__/
+*.user

@@ -1,0 +1,5 @@
+patch:
+  style/color_scheme: google
+  style/horizontal: false
+  style/font_point: 18
+  style/label_font_point: 16

@@ -1,0 +1,45 @@
+"""Exercise a disposable EIME instance. Does not register a TIP, simulate OS input, or start Weasel."""
+from pathlib import Path
+import os,sys,subprocess,time,tempfile,shutil
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'build'))
+from native import OUT,APP,setup,run
+
+def probe(arch):
+    work=OUT/arch
+    env=setup(arch)
+    dest=work/'probe.exe'
+    cmd=[shutil.which('cl',path=env['PATH']),'/nologo','/O2','/MT','/EHsc','/std:c++17',
+         '/utf-8','/DUNICODE','/D_UNICODE','/DBOOST_ALL_NO_LIB','/DNDEBUG',
+         ROOT/'tests/Probe.cpp',*list((work/'WeaselIPC').glob('*.obj')),work/'boost.lib',
+         '/Fe:'+str(dest),'/link','advapi32.lib','user32.lib','ole32.lib','shell32.lib']
+    run(cmd,work,env)
+    return dest
+
+def engine(app=APP):
+    # Avoid connecting to another installation or existing EIME session.
+    if b'EimeServer.exe' in subprocess.check_output(['tasklist','/FI','IMAGENAME eq EimeServer.exe']):
+        raise RuntimeError('An EIME session is active. Tests must run in a separate Windows session.')
+    import uuid
+    folder=OUT/('smoke-'+uuid.uuid4().hex[:8])
+    folder.mkdir()
+    env=dict(os.environ,APPDATA=str(folder),TEMP=str(folder),TMP=str(folder))
+    tools=[probe(a) for a in ('x64','x86')]
+    print('profile',folder,flush=True)
+    run([app/'EimeDeploy.exe','/quiet'],folder,env)
+    proc=subprocess.Popen([app/'EimeServer.exe'],cwd=folder,env=env,creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        for i,p in enumerate(tools):
+            result=subprocess.run([str(p)]+(['benchmark'] if i==1 else []),env=env,timeout=55)
+            if result.returncode:raise RuntimeError((result.returncode,proc.poll()))
+        time.sleep(2.2)
+        print(subprocess.check_output(['tasklist','/FI','PID eq '+str(proc.pid)]).decode('mbcs',errors='replace'))
+    finally:
+        if proc.poll() is None:
+            run([app/'EimeServer.exe','/q'],folder,env)
+            print('Server exit:',proc.wait(timeout=15))
+    counts=[list(map(int,l.split())) for p in (folder/'EIME/stats').glob('*.counts') for l in p.read_text().splitlines()]
+    print('Counts:',counts)
+    assert sum(r[1] for r in counts)==204
+    assert sum(r[2]-r[3] for r in counts)==524
+if __name__=='__main__':engine(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else APP)

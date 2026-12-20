@@ -1,0 +1,83 @@
+name: Verify Windows installer
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to verify
+        required: true
+        type: string
+      sha256:
+        description: Expected SHA-256 of setup executable
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - name: Get exact public release and verify integrity
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$' -or $env:EXPECTED -notmatch '^[0-9a-fA-F]{64}$') { throw 'Invalid release parameters' }
+          $ver=$env:TAG.Substring(1)
+          $root="https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:TAG"
+          Invoke-WebRequest "$root/EIME-$ver-Windows-x64-Setup.exe" -OutFile setup.exe
+          if ((Get-FileHash setup.exe).Hash -ne $env:EXPECTED) { throw 'Digest mismatch' }
+          Write-Output "Verified SHA256 $env:EXPECTED"
+      - name: Install on the disposable runner
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver=$env:TAG.Substring(1)
+          $bin=Join-Path $env:ProgramFiles "EIME\v$ver"
+          $p=Start-Process -FilePath .\setup.exe -ArgumentList '/S' -PassThru -WindowStyle Hidden
+          if (!$p.WaitForExit(180000)) { throw 'Installer timeout' }
+          Write-Output "Setup exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "Installation failed $($p.ExitCode)" }
+          $clsid='{A218723A-736B-5B8A-8092-596A43CC2DDE}'
+          $tip='{0555284F-9D6B-539A-B851-720B8550AEC7}'
+          foreach ($arch in 'x86','x64') {
+            $view=if ($arch -eq 'x86'){'Registry32'}else{'Registry64'}
+            $base=[Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine',$view)
+            $key=$base.OpenSubKey("SOFTWARE\Classes\CLSID\$clsid\InprocServer32")
+            if (!$key -or $key.GetValue('') -ne "$bin\Eime$arch.dll") { throw "COM $arch registration missing" }
+            Write-Output "COM $arch registered"
+            $key.Dispose()
+            $base.Dispose()
+          }
+          $k="HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile\0x00000804\$tip"
+          if (!(Test-Path $k)) { Get-ChildItem "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid" -Recurse; throw 'Missing zh-CN profile' }
+          if (!(Test-Path "$env:APPDATA\EIME\build\luna_pinyin_simp.schema.yaml")) { throw 'Missing compiled scheme' }
+          $key='HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Enoogo.EIME'
+          if ((Get-ItemProperty $key).DisplayVersion -ne $ver) { throw 'Version mismatch' }
+          Start-Sleep -Seconds 3
+          Get-Process EimeServer -ErrorAction Stop | Select-Object Name, WorkingSet64, Path
+          $p=Start-Process -FilePath "$bin\EimeDeploy.exe" -ArgumentList '/quiet' -Wait -PassThru -WindowStyle Hidden
+          if ($p.ExitCode -ne 0) { throw "Live deployment failed $($p.ExitCode)" }
+          Get-Process EimeServer -ErrorAction Stop | Select-Object Name,WorkingSet64
+          Write-Output 'Installation and redeploy succeeded'
+      - name: Uninstall and confirm profile retention
+        if: always()
+        shell: pwsh
+        run: |
+          $file=Join-Path $env:ProgramFiles 'EIME\Uninstall.exe'
+          if (!(Test-Path $file)) { throw 'No uninstaller created' }
+          $p=Start-Process -FilePath $file -ArgumentList '/S' -WindowStyle Hidden -PassThru
+          if (!$p.WaitForExit(60000)) { throw 'Uninstall timeout' }
+          $key='HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Enoogo.EIME'
+          foreach ($i in 1..30) { if (!(Test-Path $key)) {break}; Start-Sleep -Seconds 1 }
+          if (Test-Path $key) { throw 'Stale uninstall entry' }
+          foreach ($view in 'Registry32','Registry64'){
+            $base=[Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine',$view)
+            if ($base.OpenSubKey('SOFTWARE\Classes\CLSID\{A218723A-736B-5B8A-8092-596A43CC2DDE}\InprocServer32')) { throw "Stale $view registration" }
+            $base.Dispose()
+          }
+          if (!(Test-Path "$env:APPDATA\EIME\custom_phrase.txt")) { throw 'User data missing' }
+          Write-Output 'Uninstalled. User data retained.'

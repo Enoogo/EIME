@@ -1,0 +1,6 @@
+patch:
+  engine/translators/+:
+    - lua_translator@*eime_count
+  translator/dictionary: luna_pinyin.extended
+  translator/user_dict: luna_pinyin
+  punctuator/digit_separators: ""

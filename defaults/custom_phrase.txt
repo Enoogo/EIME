@@ -1,0 +1,3 @@
+# EIME · UTF-8
+# 词条、编码和权重之间各一个制表符
+Enoogo IME	eime	10000

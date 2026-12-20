@@ -1,0 +1,5 @@
+{
+  "default": { "menu/page_size": 8 },
+  "weasel": { "style/layout/margin_y": 17 },
+  "luna": { "translator/enable_completion": false }
+}

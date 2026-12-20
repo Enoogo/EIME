@@ -1,0 +1,108 @@
+{
+  "MicrosoftEdgeWebview2Setup.exe": {
+    "sha256": "aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577",
+    "url": "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+  },
+  "boost.7z": {
+    "sha256": "81a4d10075731966477276c47324ecd9cac02da49899d36c48eba66e40014f25",
+    "url": "https://archives.boost.io/release/1.84.0/source/boost_1_84_0.7z"
+  },
+  "microsoft.vc.14.44.17.14.atl.headers.base.zip": {
+    "folder": "vs",
+    "sha256": "f8d375a254b6cfdbe0e7dc4fe7342d6212052068eb6394070dd932c815adb500",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/d2fa077f-a814-4fb2-b903-1fca7658d17e/f8d375a254b6cfdbe0e7dc4fe7342d6212052068eb6394070dd932c815adb500/Microsoft.VC.14.44.17.14.ATL.Headers.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.atl.x64.base.zip": {
+    "folder": "vs",
+    "sha256": "6dd0b7f8079c654db2b8fdaebc74900e8418b5204914a77bde93a5b01ac0998c",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/d2fa077f-a814-4fb2-b903-1fca7658d17e/6dd0b7f8079c654db2b8fdaebc74900e8418b5204914a77bde93a5b01ac0998c/Microsoft.VC.14.44.17.14.ATL.X64.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.atl.x86.base.zip": {
+    "folder": "vs",
+    "sha256": "a5d98b99d8d874be29532e26f9b6cf40f961d8b019a60aa13bfb42114a928563",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/d2fa077f-a814-4fb2-b903-1fca7658d17e/a5d98b99d8d874be29532e26f9b6cf40f961d8b019a60aa13bfb42114a928563/Microsoft.VC.14.44.17.14.ATL.X86.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.crt.headers.base.zip": {
+    "folder": "vs",
+    "sha256": "852382a9aa73502b7849c1bcadfb603ba7175c4e8b60e6aba03c7de711d4ece5",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/c610cd8c-801b-44b8-a80a-82cc382aeb43/852382a9aa73502b7849c1bcadfb603ba7175c4e8b60e6aba03c7de711d4ece5/Microsoft.VC.14.44.17.14.CRT.Headers.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.crt.x64.desktop.base.zip": {
+    "folder": "vs",
+    "sha256": "f01f701a7bcd9587a340898c851424f6a52bb913a70c185ff0d5bf0288c5831a",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/67cf767c-5e71-47c2-a54a-cd5631e28942/f01f701a7bcd9587a340898c851424f6a52bb913a70c185ff0d5bf0288c5831a/Microsoft.VC.14.44.17.14.CRT.x64.Desktop.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.crt.x64.onecore.desktop.base.zip": {
+    "folder": "vs",
+    "sha256": "50d68caa9bba363d6209bf5fc8a572f013c9f370f6e203f36f04e3d84f5083ca",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/67cf767c-5e71-47c2-a54a-cd5631e28942/50d68caa9bba363d6209bf5fc8a572f013c9f370f6e203f36f04e3d84f5083ca/Microsoft.VC.14.44.17.14.CRT.x64.OneCore.Desktop.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.crt.x64.store.base.zip": {
+    "folder": "vs",
+    "sha256": "9135b03c0df53c7a0aa9bef7230a1c2ff4263a0ee7baa7e419d034f484f6bb56",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/67cf767c-5e71-47c2-a54a-cd5631e28942/9135b03c0df53c7a0aa9bef7230a1c2ff4263a0ee7baa7e419d034f484f6bb56/Microsoft.VC.14.44.17.14.CRT.x64.Store.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.crt.x86.desktop.base.zip": {
+    "folder": "vs",
+    "sha256": "e4dc8ef4551d621501295d2175c890788368d8f8a218401c7c96405d31cb8e41",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/67cf767c-5e71-47c2-a54a-cd5631e28942/e4dc8ef4551d621501295d2175c890788368d8f8a218401c7c96405d31cb8e41/Microsoft.VC.14.44.17.14.CRT.x86.Desktop.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.crt.x86.onecore.desktop.base.zip": {
+    "folder": "vs",
+    "sha256": "ca2b9996bade91bdea531598f47e6309ae38f08a3b163ba166d636892e6d9dbc",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/67cf767c-5e71-47c2-a54a-cd5631e28942/ca2b9996bade91bdea531598f47e6309ae38f08a3b163ba166d636892e6d9dbc/Microsoft.VC.14.44.17.14.CRT.x86.OneCore.Desktop.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.crt.x86.store.base.zip": {
+    "folder": "vs",
+    "sha256": "d29d5bd117b1b3a4485a9172d57180417adcb47e004d492b47e031d4c2933dd5",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/67cf767c-5e71-47c2-a54a-cd5631e28942/d29d5bd117b1b3a4485a9172d57180417adcb47e004d492b47e031d4c2933dd5/Microsoft.VC.14.44.17.14.CRT.x86.Store.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.tools.hostx64.targetx64.base.zip": {
+    "folder": "vs",
+    "sha256": "fb0eb9097fcac86ae264917fa543aecb6ab88c6656f29d912de56bfde802c541",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/68398668-2749-47a9-a7be-0f777acfa4bf/fb0eb9097fcac86ae264917fa543aecb6ab88c6656f29d912de56bfde802c541/Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.tools.hostx64.targetx64.res.base.zip": {
+    "folder": "vs",
+    "sha256": "aa79883c5534acad5f506f66a6e4f40c0a1f89b6867c3733d82583c34d7f0b30",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/68398668-2749-47a9-a7be-0f777acfa4bf/aa79883c5534acad5f506f66a6e4f40c0a1f89b6867c3733d82583c34d7f0b30/Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.Res.base.enu.vsix"
+  },
+  "microsoft.vc.14.44.17.14.tools.hostx64.targetx86.base.zip": {
+    "folder": "vs",
+    "sha256": "e499fd14980d689529493bee2341c13b9db50637fd3df03ceb146024174c1d53",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/68398668-2749-47a9-a7be-0f777acfa4bf/e499fd14980d689529493bee2341c13b9db50637fd3df03ceb146024174c1d53/Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.base.vsix"
+  },
+  "microsoft.vc.14.44.17.14.tools.hostx64.targetx86.res.base.zip": {
+    "folder": "vs",
+    "sha256": "bd9119445ddea31f78185691f1b55376ec99bc06fa9f04fb7bba83904ed8b377",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/68398668-2749-47a9-a7be-0f777acfa4bf/bd9119445ddea31f78185691f1b55376ec99bc06fa9f04fb7bba83904ed8b377/Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.Res.base.enu.vsix"
+  },
+  "microsoft.windows.sdk.cpp.x64.zip": {
+    "folder": "sdk.x64",
+    "sha256": "ce31d6d47c1333c79501814538ad5f9dbdfb78ac0123fb0ec7978fccbc6a7e82",
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp.x64/10.0.26100.3916/microsoft.windows.sdk.cpp.x64.10.0.26100.3916.nupkg"
+  },
+  "microsoft.windows.sdk.cpp.x86.zip": {
+    "folder": "sdk.x86",
+    "sha256": "510e7dc39985b30f219e433864768f34d66517a684e24171f25df83d2fb696c6",
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp.x86/10.0.26100.3916/microsoft.windows.sdk.cpp.x86.10.0.26100.3916.nupkg"
+  },
+  "microsoft.windows.sdk.cpp.zip": {
+    "folder": "sdk",
+    "sha256": "21dfb5db3397425ee428e0fd54cedc51af52ddd10c82433a7cdb483ecbb284ad",
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp/10.0.26100.3916/microsoft.windows.sdk.cpp.10.0.26100.3916.nupkg"
+  },
+  "official.exe": {
+    "sha256": "cf509534a8f5f8af9c98ed7cbb8f135439f145a8cbe7e50ede42bb5b5ab45c29",
+    "url": "https://api.github.com/repos/rime/weasel/releases/assets/260794274"
+  },
+  "w64devkit.7z.exe": {
+    "sha256": "18d0a4c71a166f8401ab6305781bec5882b40b5e06ba9807c61cb5f3b3c6325e",
+    "url": "https://api.github.com/repos/skeeto/w64devkit/releases/assets/562510315"
+  },
+  "webview2.zip": {
+    "folder": "webview2",
+    "sha256": "ef128016dd1e51c59178c827ed5b8aa3322c57afa8675d930f8109505542ad74",
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg"
+  }
+}

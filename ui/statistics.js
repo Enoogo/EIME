@@ -1,0 +1,49 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const fmt=n=>Number(n).toLocaleString('zh-CN');
+const date=s=>s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8);
+const compact=s=>s.replaceAll('-','');
+window.WEEKDAY_COLORS=['#faeeae55','transparent','#f7dfe459','#e2dcff68','#d8eaff78','#d7f2e980','#191c2410'];
+(async()=>{
+ const s=await parent.rpc('stats');
+ window.CHART_CONFIG=s.settings;
+ const today=s.days.find(r=>r[0]===s.today)||['',0,0];
+ const total=i=>s.days.reduce((sum,r)=>sum+r[i],0);
+ document.querySelector('time').textContent='更新于 '+new Date().toLocaleTimeString('zh-CN',{hour12:false});
+ document.querySelector('.cards').innerHTML=[['今日上屏',today[1],'字'],['记录天数',s.days.length,'天'],['累计上屏',total(1),'字'],['累计按键',total(2),'次'],['分钟记录',s.minutes.length,'条']].map(([k,v,u])=>`<div class="card"><div class="k">${k}</div><div class="v">${fmt(v)} <small>${u}</small></div></div>`).join('');
+ $('since').textContent=s.days.length?'统计始于 '+date(s.days[0][0]):'开始使用 EIME 或在“数据与备份”中导入旧记录。';
+ document.querySelector('summary span').textContent=s.days.length+' 天';
+ document.querySelector('tbody').innerHTML=s.days.slice().reverse().map(([d,w,k])=>`<tr><td>${date(d)}</td><td>${fmt(w)}</td><td>${fmt(k)}</td></tr>`).join('');
+ const first=date(s.minutes[0]?.[0]||s.today),last=date(s.minutes.at(-1)?.[0]||s.today);
+ let points=s.minutes;
+ function range(reset){
+    if(reset){$('from').value=first;$('to').value=last}
+    const a=compact($('from').value),b=compact($('to').value);
+    if(!a||!b||a>b){$('messageRange').textContent='请选择正确的起止日期。';return}
+    points=s.minutes.filter(r=>r[0]>=a && r[0]<=b+'2359');
+    window.refreshRange?.();
+ }
+ window.currentPoints=(minute,width)=>{
+   $('messageRange').textContent='';
+   if(!points.length||!minute)return points;
+   const end=new Date(date(points.at(-1)[0])+'T00:00:00');
+   // Bound the DOM for a dense minute view. Earlier days remain accessible via the date range.
+   end.setDate(end.getDate()-Math.max(1,Math.floor(14400/Math.ceil(1440/width)))+1);
+   const key=String(end.getFullYear())+String(end.getMonth()+1).padStart(2,'0')+String(end.getDate()).padStart(2,'0');
+   if(points[0][0]<key){
+     $('messageRange').textContent='为保持流畅，仅显示 '+date(key)+' 起的分钟数据。调整结束日期可看更早记录。';
+     return points.filter(r=>r[0]>=key);
+   }
+   return points;
+ };
+ $('range').onclick=()=>range(false);$('all').onclick=()=>range(true);
+ $('update').onclick=()=>location.reload();
+ function csv(minutes){
+   const rows=minutes?s.minutes:s.days;
+   const lines=rows.map(([k,w,n])=>[date(k)+(minutes?' '+k.slice(8,10)+':'+k.slice(10):''),w,n].join(','));
+   parent.rpc('export',{name:minutes?'minutes.csv':'daily.csv',source:['日期,上屏字数,按键次数',...lines].join('\r\n')});
+ }
+ $('exportDays').onclick=()=>csv(false);$('exportMins').onclick=()=>csv(true);
+ range(true);
+ window.drawUsage();
+})().catch(err=>{$('messageRange').textContent=err.message});

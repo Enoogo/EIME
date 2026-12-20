@@ -1,0 +1,194 @@
+Unicode true
+Target amd64-unicode
+!include "MUI2.nsh"
+!include "x64.nsh"
+!include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!define PRODUCT "EIME"
+!define KEY "Software\Enoogo\EIME"
+!define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Enoogo.EIME"
+!define TIP "0804:{A218723A-736B-5B8A-8092-596A43CC2DDE}{0555284F-9D6B-539A-B851-720B8550AEC7}"
+!define EDGE "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+!define ROOT "$PROGRAMFILES64\EIME"
+!define BIN "${ROOT}\v${VERSION}"
+Name "EIME · Enoogo IME"
+OutFile "..\dist\EIME-${VERSION}-Windows-x64-Setup.exe"
+InstallDir "${ROOT}"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+SetCompressorDictSize 32
+ShowInstDetails show
+ShowUninstDetails show
+BrandingText "Enoogo IME   ·   ${VERSION}"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "EIME"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "FileDescription" "EIME 中文输入法安装程序"
+VIAddVersionKey "LegalCopyright" "Enoogo and contributors"
+!define MUI_ICON "..\native\resource\eime.ico"
+!define MUI_UNICON "..\native\resource\eime.ico"
+!define MUI_ABORTWARNING
+!define MUI_WELCOMEPAGE_TITLE "安装 EIME 中文输入法"
+!define MUI_WELCOMEPAGE_TEXT "朙月拼音、个人词库和本机统计。安装后按 Win + 空格即可选择 EIME。$\r$\n$\r$\n程序将装到 Program Files 下的 EIME 文件夹，注册 32 位和 64 位输入组件，并在登录时启动输入服务。已有的小狼毫配置保持独立。$\r$\n$\r$\n默认统计字数、编码增长次数和时间，不保存逐键原文。可以在输入偏好中关闭。若电脑缺少 WebView2，安装程序会从微软获取运行时。"
+!define MUI_WELCOMEPAGE_TITLE_3LINES
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "..\LICENSE"
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_TITLE "EIME 已安装"
+!define MUI_FINISHPAGE_TEXT "按 Win + 空格，在中文（简体，中国）下选择 EIME。输入 nihao 并按空格试试。$\r$\n$\r$\n输入 ii 查看统计，按 F4 切换方案。首次安装或升级后，部分已打开的程序可能需要重新打开。"
+!define MUI_FINISHPAGE_RUN "${BIN}\EIME.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "打开 EIME 设置"
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+
+Var Machine
+Function .onInit
+  ${IfNot} ${IsNativeAMD64}
+    MessageBox MB_ICONSTOP "EIME 需要 64 位 Windows 10 或 11。"
+    Abort
+  ${EndIf}
+  SetRegView 64
+  StrCpy $INSTDIR "${ROOT}"
+  StrCpy $Machine 0
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} "$R0" "/MACHINE" $R1
+  ${IfNot} ${Errors}
+    UserInfo::GetAccountType
+    Pop $R2
+    ${If} $R2 != "Admin"
+      SetErrorLevel 10
+      Quit
+    ${EndIf}
+    StrCpy $Machine 1
+    SetSilent silent
+  ${EndIf}
+FunctionEnd
+
+Section "EIME"
+  ${If} $Machine == 0
+    DetailPrint "正在注册 EIME。请允许 Windows 的管理员授权请求。"
+    ClearErrors
+    ExecShellWait "runas" "$EXEPATH" "/S /MACHINE" SW_SHOWNORMAL $0
+    ${If} ${Errors}
+    ${OrIf} $0 != 0
+      MessageBox MB_ICONSTOP "未能完成系统注册。请检查管理员权限或关闭已打开的 EIME 设置后重试。" /SD IDOK
+      SetErrorLevel 11
+      Abort
+    ${EndIf}
+    DetailPrint "正在为当前用户编译拼音方案与词库…"
+    SetOutPath "${BIN}"
+    ExecWait '"${BIN}\EimeServer.exe" /q'
+    Sleep 300
+    ClearErrors
+    ExecWait '"${BIN}\EimeDeploy.exe" /quiet' $1
+    ${If} ${Errors}
+    ${OrIf} $1 != 0
+      MessageBox MB_ICONSTOP "EIME 未能部署。请检查用户目录写入权限后从开始菜单重新部署。" /SD IDOK
+      SetErrorLevel 12
+      Abort
+    ${EndIf}
+    System::Call 'input::InstallLayoutOrTip(w "${TIP}", i 0) i.r2'
+    ${If} $2 == 0
+      MessageBox MB_ICONEXCLAMATION "系统暂未添加 EIME。请在语言设置的中文（简体，中国）键盘列表中选择 EIME。" /SD IDOK
+    ${EndIf}
+    Exec '"${BIN}\EimeServer.exe"'
+    DetailPrint "EIME 已就绪。"
+  ${Else}
+    SetShellVarContext all
+    SetRegView 32
+    ReadRegStr $3 HKLM "${EDGE}" "pv"
+    ${If} $3 == ""
+      ReadRegStr $3 HKCU "${EDGE}" "pv"
+    ${EndIf}
+    ${If} $3 == ""
+      InitPluginsDir
+      SetOutPath "$PLUGINSDIR"
+      File "..\tools\MicrosoftEdgeWebview2Setup.exe"
+      ExecWait '"$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe" /silent /install' $3
+      ${If} $3 != 0
+        SetErrorLevel 13
+        Quit
+      ${EndIf}
+    ${EndIf}
+    SetRegView 64
+    SetOverwrite ifdiff
+    SetOutPath "${BIN}"
+    File /r "..\out\payload\*"
+    ClearErrors
+    ExecWait '"$WINDIR\SysWOW64\regsvr32.exe" /s "${BIN}\Eimex86.dll"' $4
+    ${If} ${Errors}
+    ${OrIf} $4 != 0
+      SetErrorLevel 14
+      Quit
+    ${EndIf}
+    ClearErrors
+    ExecWait '"$SYSDIR\regsvr32.exe" /s "${BIN}\Eimex64.dll"' $4
+    ${If} ${Errors}
+    ${OrIf} $4 != 0
+      ExecWait '"$WINDIR\SysWOW64\regsvr32.exe" /s /u "${BIN}\Eimex86.dll"'
+      SetErrorLevel 15
+      Quit
+    ${EndIf}
+    SetRegView 32
+    WriteRegStr HKLM "${KEY}" "EimeRoot" "${BIN}"
+    SetRegView 64
+    WriteRegStr HKLM "${KEY}" "EimeRoot" "${BIN}"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Enoogo.EIME" '"${BIN}\EimeServer.exe"'
+    WriteUninstaller "${ROOT}\Uninstall.exe"
+    WriteRegStr HKLM "${ARP}" "DisplayName" "EIME 中文输入法"
+    WriteRegStr HKLM "${ARP}" "DisplayVersion" "${VERSION}"
+    WriteRegStr HKLM "${ARP}" "Publisher" "Enoogo"
+    WriteRegStr HKLM "${ARP}" "DisplayIcon" "${BIN}\EIME.exe"
+    WriteRegStr HKLM "${ARP}" "InstallLocation" "${ROOT}"
+    WriteRegStr HKLM "${ARP}" "UninstallString" '"${ROOT}\Uninstall.exe"'
+    WriteRegStr HKLM "${ARP}" "URLInfoAbout" "https://github.com/Enoogo/EIME"
+    WriteRegDWORD HKLM "${ARP}" "NoModify" 1
+    WriteRegDWORD HKLM "${ARP}" "NoRepair" 1
+    CreateDirectory "$SMPROGRAMS\EIME"
+    CreateShortCut "$SMPROGRAMS\EIME\EIME 设置.lnk" "${BIN}\EIME.exe"
+    CreateShortCut "$SMPROGRAMS\EIME\我的词库.lnk" "${BIN}\EIME.exe" "/dict"
+    CreateShortCut "$SMPROGRAMS\EIME\输入统计.lnk" "${BIN}\EIME.exe" "/stats"
+    CreateShortCut "$SMPROGRAMS\EIME\重新部署.lnk" "${BIN}\EimeDeploy.exe" "/deploy"
+    CreateShortCut "$SMPROGRAMS\EIME\启动输入服务.lnk" "${BIN}\EimeServer.exe"
+    SetErrorLevel 0
+  ${EndIf}
+SectionEnd
+
+Function un.onInit
+  SetRegView 64
+  StrCpy $INSTDIR "${ROOT}"
+  UserInfo::GetAccountType
+  Pop $0
+  ${If} $0 != "Admin"
+    ExecShellWait "runas" "${ROOT}\Uninstall.exe" "" SW_SHOWNORMAL $1
+    Quit
+  ${EndIf}
+FunctionEnd
+
+Section "Uninstall"
+  SetShellVarContext all
+  ExecWait '"${BIN}\EimeServer.exe" /q'
+  Sleep 300
+  System::Call 'input::InstallLayoutOrTip(w "${TIP}", i 1) i.r0'
+  ExecWait '"$WINDIR\SysWOW64\regsvr32.exe" /s /u "${BIN}\Eimex86.dll"'
+  ExecWait '"$SYSDIR\regsvr32.exe" /s /u "${BIN}\Eimex64.dll"'
+  SetRegView 32
+  DeleteRegKey HKLM "${KEY}"
+  SetRegView 64
+  DeleteRegKey HKLM "${KEY}"
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Enoogo.EIME"
+  DeleteRegKey HKLM "${ARP}"
+  Delete "$SMPROGRAMS\EIME\EIME 设置.lnk"
+  Delete "$SMPROGRAMS\EIME\我的词库.lnk"
+  Delete "$SMPROGRAMS\EIME\输入统计.lnk"
+  Delete "$SMPROGRAMS\EIME\重新部署.lnk"
+  Delete "$SMPROGRAMS\EIME\启动输入服务.lnk"
+  RMDir "$SMPROGRAMS\EIME"
+  !include "..\out\remove.nsh"
+  Delete "${ROOT}\Uninstall.exe"
+  RMDir "${ROOT}"
+SectionEnd

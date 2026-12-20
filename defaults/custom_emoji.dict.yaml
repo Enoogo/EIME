@@ -1,0 +1,73 @@
+# Rime dictionary
+# encoding: utf-8
+---
+name: custom_emoji
+version: "1.0"
+sort: by_weight
+...
+🉑	ke	20000
+π	pi	20000
+	ping guo	20000
+🀄️	zhong	20000
+①	yi	20000
+②	er	20000
+③	san	20000
+④	si	20000
+⑤	wu	20000
+⑥	liu	20000
+⑦	qi	20000
+⑧	ba	20000
+⑨	jiu	20000
+⑩	shi	20000
+¹	yi	20000
+²	er	20000
+³	san	20000
+⁰	ling	20000
+⁴	si	20000
+⁵	wu	20000
+⁶	liu	20000
+⁷	qi	20000
+⁸	ba	20000
+⁹	jiu	20000
+₀	ling	20000
+₁	yi	20000
+₂	er	20000
+₃	san	20000
+₄	si	20000
+₅	wu	20000
+₆	liu	20000
+₇	qi	20000
+₈	ba	20000
+₉	jiu	20000
+√	dui	20000
+√	gou	20000
+✓	dui	20000
+✓	gou	20000
+✅	dui	20000
+✅	gou	20000
+☑️	dui	20000
+☑️	gou	20000
+✗	cuo	20000
+✗	cha	20000
+✔	cuo	20000
+✔	cha	20000
+✘	cuo	20000
+✘	cha	20000
+✕	cuo	20000
+✕	cha	20000
+❌	cuo	20000
+❌	cha	20000
+❎	cuo	20000
+❎	cha	20000
+✖️	cuo	20000
+✖️	cha	20000
+→	you	20000
+←	zuo	20000
+↑	shang	20000
+↓	xia	20000
+↖	zuo shang	20000
+↙	zuo xia	20000
+↗	you shang	20000
+↘	you xia	20000
+·	dian	20000
+🐜	ma yi	20000
