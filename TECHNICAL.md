@@ -152,7 +152,7 @@ Windows 加载宿主架构对应的 DLL，通过 `DllGetClassObject` 取得类�
 
 从 1.1.0 开始，悬浮提示、明细窗与时间数据分别走三条路径。悬停直接取已渲染点的两项数值和时间范围，开销与存档数量无关。点击折线点时再请求该时段的中文选词或所关联旧按键明细。展开底部折叠项才读取毫秒时间戳。每次选点生成新的请求序号，较迟返回的旧请求会被丢弃。关闭面板时清空已显示的文本。
 
-新记录需要用户在本机单独启用。`composition-review.txt` 不随普通偏好、图表设置或备份导入，避免恢复历史偏好时意外开启明细。关闭计数时，选词记录也会停止。旧的逐键文本和旧时间文件只有在明确关联目录后，才按日期和时段读取。
+新记录需要用户在本机单独启用。`composition-review.txt` 不随普通偏好、图表设置或单份配置快照导入，全量 ZIP 会保留此选项。关闭计数时，选词记录也会停止。旧文件由用户选择目录关联，或从 ZIP 明细归档中按日期导入。
 
 1. 中文默认方案处理空格或数字选词时，提取 Rime 现有组词缓冲区中的最终拼音。只接受不超过 96 个字符的合法小写编码和分隔符，排除 `ii`、直通英文与非默认方案。
 2. 引擎返回提交时要求每个提交字符都在 CJK 基本汉字或扩展 A 范围，才把对应编码和选词键放入待写队列。取消的组合、编辑过程中被删除的字母、直接英文和上屏原文不在此明细内。候选本身的数字计数独立进行。
@@ -189,6 +189,14 @@ librime 的构建时间以整秒比较。实测同一秒连续两次保存时，
 ### 5.4　统计可视化
 
 Chart.cs 按分钟或日期生成非空分组。需保留零值时，由索引计算缺失区间的日期，滚动仅绘制视口内的点。默认按组距限制为约 14,400 组，unlimited 可解除。ChartPanels.cs 提供选词和时间戳明细、直方图下钻、小时热力图与图表偏好。
+
+### 5.5　原生控件和旧明细
+
+桌面窗口使用 AnyCPU Prefer32Bit。64 位 Windows 上，WPF 窗口优先运行在 WOW64 中。输入服务与部署器继续使用 x64，客户端同时构建 x86 和 x64。在跨架构判断服务路径时使用 QueryFullProcessImageNameW。内存测试需要说明工作集和私有提交量的区别，并分别测量启动、反复导航、开启全部分钟与展开明细。
+
+分钟记录按时间排序后单次合并，空档按索引计算。热力图共用一个绘制对象，折线图缓存静态绘图，悬停仅绘制浮层。明细按日期与分钟分组，列表复用可见行。LegacyDetails.cs 仅从旧 ZIP 读取两个目录下日期合法的文本条目，校验后按日保存。按键正文先压缩再使用 DPAPI 当前账户保护，时间文件只压缩。两者均逐文件逆变换校验，不改动汇总。时间重叠时保留两种来源的记录。
+
+桌面交互参考 AndroidX 的 [Material 3 导航抽屉](https://android.googlesource.com/platform/frameworks/support.git/%2B/HEAD/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/NavigationDrawerTokens.kt) 与 [开关尺寸和颜色角色](https://android.googlesource.com/platform/frameworks/support.git/%2B/HEAD/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/SwitchTokens.kt)。存储页使用一根按字节占比分段的横条，保持所有分类的分母相同。
 
 ## 6　扩展方式
 
@@ -244,6 +252,10 @@ NSIS 使用 MUI 目录页。`InstallDirRegKey` 从系统卸载项的 `InstallLoc
 
 `tests/metadata.py` 遍历安装包与解包文件中的所有版本字符串表，校验公司、版本和语言覆盖。安装工作流在新装、升级和换目录升级后读取运行进程的模块信息，并检查已注册的发布者及卸载器。第三方二进制不参与 EIME 的重新署名。文件属性和 Windows 的数字签名各有用途，参见微软的 [VERSIONINFO 说明](https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource) 与 [Authenticode 说明](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode)。
 
+### 7.3　覆盖升级
+
+NSIS 的普通用户阶段在请求机器级注册前运行临时 `PrepareUpgrade.exe /prepare-upgrade`，复用桌面程序的完整备份和回读校验。失败返回 27 并中止。程序文件按清单更新，管理员阶段不向用户数据目录写配置。注册后，用户阶段执行 `EIME.exe /migrate-profile`，在部署互斥量内记录现有源文件摘要，原地部署并核验。排除重新生成的 build、installation.yaml 和 user.yaml，其中两个 YAML 的更新字段由 Rime 管理。遇到异常时保留升级前完整包，避免无条件覆盖用户的新数据。旧 DLL 被占用时通过 NSIS 延迟删除并提示重启。
+
 ## 8　测试与性能解释
 
 `tests/com.py` 用两种架构编译小型客户端，在独立进程直接加载 DLL，检查 COM 工厂、输入处理器、事件接口和导出。它不调用系统注册。`tests/engine.py` 将 APPDATA、TEMP、TMP 定向到新的测试目录，通过真实命名管道发送控制序列。`tests/interaction.py` 在隔离的 WPF 预览程序中检查词库、迁移、部署、验证编译后的 YAML，再让引擎查询测试短语。
@@ -252,7 +264,7 @@ NSIS 使用 MUI 目录页。`InstallDirRegKey` 从系统卸载项的 `InstallLoc
 
 600 次基准在预热后重复 `nihao` 加空格。测量区间包含客户端请求、IPC、引擎、计数和读取回应。它不包含物理输入设备、目标编辑器布局、显示器刷新或首次冷启动。第一次部署的词典编译时间应独立测量。内存数字应同时说明工作集、私有字节和是否打开设置窗口，不能把操作系统共享文件映射都当成每个客户端独占。
 
-GitHub Actions 的工作流只在维护者显式触发时运行，下载指定安装程序，先核对 SHA-256，再在临时 Windows 主机检查安装、两种 COM 注册、简体中文配置、实际服务、重新部署与卸载。1.3.0 的测试矩阵覆盖默认全新安装、中文和空格目录安装及重装、原地升级和换目录升级。服务器环境不能覆盖所有桌面应用。仍需在交互版 Windows 10/11 的记事本、浏览器、Office、终端、混合 DPI、多显示器和休眠恢复场景分别验收。
+GitHub Actions 的工作流只在维护者显式触发时运行，下载指定安装程序，先核对 SHA-256，再在临时 Windows 主机检查安装、两种 COM 注册、简体中文配置、实际服务、重新部署与卸载。1.3.1 的测试矩阵覆盖默认全新安装、中文和空格目录安装及重装、原地升级和换目录升级。服务器环境不能覆盖所有桌面应用。仍需在交互版 Windows 10/11 的记事本、浏览器、Office、终端、混合 DPI、多显示器和休眠恢复场景分别验收。
 
 ## 9　已知边界
 

@@ -67,14 +67,14 @@ sealed partial class Studio {
     ListView TableView(string[] headers,string[] properties,int[] widths){
         var grid=new GridView{AllowsColumnReorder=false};
         for(int i=0;i<headers.Length;i++)grid.Columns.Add(new GridViewColumn{Header=T(headers[i]),Width=widths[i],DisplayMemberBinding=new System.Windows.Data.Binding(properties[i])});
-        var headerStyle=new Style(typeof(GridViewColumnHeader));
+        var headerStyle=Templated(typeof(GridViewColumnHeader),headerTemplate);
         headerStyle.Setters.Add(new Setter(Control.BackgroundProperty,soft));
         headerStyle.Setters.Add(new Setter(Control.ForegroundProperty,ink));
         headerStyle.Setters.Add(new Setter(Control.HeightProperty,36.0));
         headerStyle.Setters.Add(new Setter(Control.BorderBrushProperty,edge));
         grid.ColumnHeaderContainerStyle=headerStyle;
         var list=new ListView{View=grid,BorderThickness=new Thickness(0),Background=paper,Foreground=ink,FontSize=15,SelectionMode=SelectionMode.Single};
-        var style=new Style(typeof(ListViewItem));style.Setters.Add(new Setter(Control.HeightProperty,39.0));
+        var style=Templated(typeof(ListViewItem),rowTemplate);style.Setters.Add(new Setter(Control.HeightProperty,46.0));
         list.ItemContainerStyle=style;
         VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
         ScrollViewer.SetCanContentScroll(list,true);return list;

@@ -53,20 +53,33 @@ sealed partial class Studio {
     }
     Ledger ReadStats() {
         var days=new Series();
-        var mins=new Series();
+        var mins=new List<Sample>();
         var dir=At("stats");
         if(Directory.Exists(dir)) {
             foreach(var file in Directory.GetFiles(dir,"*.counts").Concat(new[]{At("stats","history.tsv"),At("stats","minutes.tsv")})) {
                 foreach(var row in Lines(file)) {
                     string[] f=row.Split(' ');
                     long w,k,r=0;
-                    if(f.Length<3 || !ValidDate(f[0]) || !long.TryParse(f[1],out w) ||
-                       !long.TryParse(f[2],out k) || (f.Length==4 && !long.TryParse(f[3],out r))) continue;
-                    if(f[0].Length==12) Add(mins,f[0],w,k);
+                    DateTime date;
+                    if(f.Length<3||f.Length>4||!DateTime.TryParseExact(f[0],f[0].Length==8?"yyyyMMdd":"yyyyMMddHHmm",
+                        CultureInfo.InvariantCulture,DateTimeStyles.None,out date)||date.Year<1900||date.Year>=3000||
+                        !long.TryParse(f[1],out w)||!long.TryParse(f[2],out k)||(f.Length==4&&!long.TryParse(f[3],out r)))continue;
+                    if(f[0].Length==12) mins.Add(new Sample(date,w,k));
                     if(f.Length==4 || f[0].Length==8) Add(days,f[0].Substring(0,8),w,k-r);
                 }
             }
         }
+        mins.Sort((a,b)=>a.Time.CompareTo(b.Time));
+        int n=0;
+        for(int i=0;i<mins.Count;i++){
+            var sample=mins[i];
+            if(n>0&&mins[n-1].Time==sample.Time){
+                var prev=mins[n-1];
+                mins[n-1]=new Sample(sample.Time,prev.Words+sample.Words,prev.Keys+sample.Keys);
+            }else mins[n++]=sample;
+        }
+        mins.RemoveRange(n,mins.Count-n);
+        if(mins.Count<mins.Capacity/2)mins.TrimExcess();
         return new Ledger{days=days,minutes=mins};
     }
     static string Serialize(Series data) {

@@ -18,7 +18,18 @@ using Microsoft.Win32;
 namespace Eime {
 using Map=Dictionary<string,object>;
 sealed partial class Studio {
-    sealed class Ledger {public SortedDictionary<string,long[]> days,minutes;}
+    struct Sample {
+        public DateTime Time;
+        public long Words,Keys;
+        public Sample(DateTime time,long words,long keys){Time=time;Words=words;Keys=keys;}
+    }
+    sealed class Ledger {
+        public SortedDictionary<string,long[]> days;
+        public List<Sample> minutes;
+        public IEnumerable<Sample> Samples(bool minute){
+            return minute?(IEnumerable<Sample>)minutes:days.Select(kv=>new Sample(ParseDate(kv.Key),kv.Value[0],kv.Value[1]));
+        }
+    }
     struct Bin {
         public DateTime start,end;public long words,keys;
         public long Value(int i){return i==0?words:keys;}
@@ -34,7 +45,7 @@ sealed partial class Studio {
         public bool minute,dense,limited;
         public int width,perDay,Count;
         public List<Bin> visible=new List<Bin>();
-        public Dictionary<int,Bin> nonzero=new Dictionary<int,Bin>();
+
         public int[] peak={0,0};
         public double[] mean={0,0};
         public Bin AtIndex(int index){
@@ -43,7 +54,18 @@ sealed partial class Studio {
             int begin=(index%perDay)*width;
             return new Bin{start=date.AddMinutes(begin),end=date.AddMinutes(Math.Min(1439,begin+width-1))};
         }
-        public Bin this[int index] {get{Bin b;return !dense?visible[index]:nonzero.TryGetValue(index,out b)?b:AtIndex(index);}}
+        public Bin this[int index] {
+            get{
+                if(!dense)return visible[index];
+                int low=0,high=visible.Count-1;
+                while(low<=high){
+                    int mid=low+(high-low)/2;int key=Index(visible[mid]);
+                    if(key==index)return visible[mid];
+                    if(key>index)high=mid-1;else low=mid+1;
+                }
+                return AtIndex(index);
+            }
+        }
         public int Index(Bin b){
             int days=(b.start.Date-first).Days;
             return minute?days*perDay+(b.start.Hour*60+b.start.Minute)/width:days/width;
@@ -54,13 +76,21 @@ sealed partial class Studio {
             if(mins&&!unlock&&(last-first).Days+1>14400/perDay){
                 first=last.AddDays(1-14400/perDay);limited=true;
             }
-            foreach(var kv in mins?data.minutes:data.days){
-                DateTime date=ParseDate(kv.Key);if(date<first||date.Date>last)continue;
-                int index=Index(new Bin{start=date});
-                Bin b;if(!nonzero.TryGetValue(index,out b))b=AtIndex(index);
-                b.words+=kv.Value[0];b.keys+=kv.Value[1];nonzero[index]=b;
+            // Input is sorted. Reduce contiguous slots without a second index
+            // or allocating a bin for each minute without activity.
+            int previous=-1;
+            Bin current=default(Bin);
+            foreach(var sample in data.Samples(mins)){
+                if(sample.Time<first)continue;
+                if(sample.Time.Date>last)break;
+                int index=Index(new Bin{start=sample.Time});
+                if(previous!=index){
+                    if(previous>=0&&(dense||current.Value(metric)>threshold))visible.Add(current);
+                    current=AtIndex(index);previous=index;
+                }
+                current.words+=sample.Words;current.keys+=sample.Keys;
             }
-            foreach(var kv in nonzero.OrderBy(p=>p.Key))if(dense||kv.Value.Value(metric)>threshold)visible.Add(kv.Value);
+            if(previous>=0&&(dense||current.Value(metric)>threshold))visible.Add(current);
             Count=dense?(mins?((last-first).Days+1)*perDay:(last-first).Days/width+1):visible.Count;
             for(int j=0;j<2;j++){
                 long max=0;
@@ -102,7 +132,7 @@ sealed partial class Studio {
                     foreach(var b in bins.visible)bars[j][Math.Max(0,b.Value(j))/binSize]++;
                 }
             }else{
-                slider=new ScrollBar{Orientation=Orientation.Horizontal,Height=15,SmallChange=1,Margin=Pad(45,4)};
+                slider=new ScrollBar{Template=scrollTemplate,Orientation=Orientation.Horizontal,Height=16,SmallChange=1,Margin=Pad(45,4)};
                 SizeChanged+=(s,e)=>{
                     bool last=slider.Value==slider.Maximum;
                     slider.Maximum=Math.Max(0,series.Count-Span);slider.ViewportSize=Span;slider.LargeChange=Span;
@@ -124,7 +154,7 @@ sealed partial class Studio {
                     int j=p.X<53?0:1;
                     double ratio=Math.Round((Height-38-p.Y)/(Height-60)*5)/5;
                     limits[j]=ratio<=0?0:ratio>=1?Top(j)*(ui.ChartValue("axis_top")=="half"?2:1.2):Math.Max(1,Top(j)*ratio);
-                    InvalidateVisual();return;
+                    cached=null;InvalidateVisual();return;
                 }
                 int i=Locate(p.X);
                 if(hist)ui.HistogramDetails(series,i,binSize,p.Y<Height/2?0:1);
@@ -141,8 +171,24 @@ sealed partial class Studio {
             var f=new FormattedText(text,Inv,FlowDirection.LeftToRight,new Typeface(ui.FontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal),size,color,VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(f,new Point(x-(center?f.Width/2:0),y));
         }
+        DrawingGroup cached;
+        Size cachedSize;
+        int cachedOffset;
         protected override void OnRender(DrawingContext dc){
-            base.OnRender(dc);dc.DrawRectangle(ui.paper,null,new Rect(RenderSize));
+            base.OnRender(dc);
+            if(cached==null||RenderSize!=cachedSize||offset!=cachedOffset){
+                cached=new DrawingGroup();
+                using(var drawing=cached.Open())DrawBase(drawing);
+                if(cached.CanFreeze)cached.Freeze();
+                cachedSize=RenderSize;cachedOffset=offset;
+            }
+            dc.DrawDrawing(cached);
+            if(hover<offset||hover>=offset+Items||series.Count==0||ActualWidth<130)return;
+            double step=Gap,y=22,h=Height-60;
+            DrawHover(dc,step,y,h);
+        }
+        void DrawBase(DrawingContext dc){
+            dc.DrawRectangle(ui.paper,null,new Rect(RenderSize));
             if(series.Count==0||ActualWidth<130){TextAt(dc,ui.T("暂无记录"),ActualWidth/2,100,ui.sub,true,15);return;}
             double w=ActualWidth-106,h=Height-60,y=22;
             var step=Gap;var mid=y+h/2;
@@ -207,6 +253,8 @@ sealed partial class Studio {
                     if(series.minute)TextAt(dc,date.ToString("MM-dd",Inv),x,y+h+20,ui.sub,true);
                 }
             }
+        }
+        void DrawHover(DrawingContext dc,double step,double y,double h){
             if(hover>=offset&&hover<offset+Items){
                 double x=53+(hover-offset+.5)*step,left=Math.Max(0,Math.Min(x+10,ActualWidth-231));
                 dc.DrawLine(new Pen(ui.sub,1),new Point(x,y),new Point(x,y+h));
@@ -236,17 +284,21 @@ sealed partial class Studio {
     Expander dailyPanel;
     ScrollViewer chartScroll;
     async void Charts(){
-        int token=epoch;ShowPage(LabelOf(T("正在扫描…")));var data=await Task.Run(()=>(Ledger)ReadStats());
+        int token=epoch;ledger=null;ShowPage(LabelOf(T("正在扫描…")));
+        var data=await Task.Run(()=>ReadStats());
         if(epoch!=token)return;
         ledger=data;chartRevision=Revision(Snapshot());ReadChartOptions(Read(At("settings.yaml")));
         SetRange();DrawCharts();
     }
     void SetRange(){
-        var dates=new[]{ledger.days.Keys.FirstOrDefault(),ledger.minutes.Keys.FirstOrDefault(),ledger.days.Keys.LastOrDefault(),ledger.minutes.Keys.LastOrDefault()}.Where(x=>x!=null).Select(Day).DefaultIfEmpty(StatisticalNow().Date);
+        var dates=new List<DateTime>();
+        if(ledger.days.Count>0){dates.Add(Day(ledger.days.First().Key));dates.Add(Day(ledger.days.Last().Key));}
+        if(ledger.minutes.Count>0){dates.Add(ledger.minutes[0].Time.Date);dates.Add(ledger.minutes[ledger.minutes.Count-1].Time.Date);}
+        if(dates.Count==0)dates.Add(StatisticalNow().Date);
         since=dates.Min();until=dates.Max();
     }
     void Csv(bool minutes){
-        var lines=(minutes?ledger.minutes:ledger.days).Select(r=>ParseDate(r.Key).ToString(minutes?"yyyy-MM-dd HH:mm":"yyyy-MM-dd",Inv)+","+r.Value[0]+","+r.Value[1]);
+        var lines=ledger.Samples(minutes).Select(r=>r.Time.ToString(minutes?"yyyy-MM-dd HH:mm":"yyyy-MM-dd",Inv)+","+r.Words+","+r.Keys);
         SaveAs(minutes?"minutes.csv":"daily.csv",L("日期,上屏字数,按键次数","Date,Characters,Keys")+"\r\n"+string.Join("\r\n",lines));
     }
     void DrawCharts(){
@@ -256,11 +308,11 @@ sealed partial class Studio {
         var dayData=ledger.days;long[] today;dayData.TryGetValue(StatisticalNow().ToString("yyyyMMdd",Inv),out today);
         var totals=new long[]{today==null?0:today[0],dayData.Count,dayData.Sum(p=>p.Value[0]),dayData.Sum(p=>p.Value[1]),ledger.minutes.Count};
         var cards=Columns(totals.Select((v,i)=>(UIElement)Box(Stack(Row(Glyph(new[]{"edit","backup","edit","keyboard","stats"}[i],primary,14),LabelOf(T(new[]{"今日上屏","记录天数","累计上屏","累计按键","分钟记录"}[i]),13,sub)),LabelOf(v.ToString("N0"),21,ink,true)),i==0?tint:soft,13)).ToArray());
-        var from=new DatePicker{VerticalAlignment=VerticalAlignment.Center,SelectedDate=since,Width=137,Margin=Pad(5,3)};
-        var to=new DatePicker{VerticalAlignment=VerticalAlignment.Center,SelectedDate=until,Width=137,Margin=Pad(5,3)};
-        var dates=Row(LabelOf(T("图表日期")),from,LabelOf("–"),to,Btn("应用",()=>{
-            if(from.SelectedDate==null||to.SelectedDate==null||from.SelectedDate>to.SelectedDate||from.SelectedDate.Value.Year<1900||to.SelectedDate.Value.Year>2999)throw new ArgumentException(T("日期范围无效"));
-            since=from.SelectedDate.Value;until=to.SelectedDate.Value;DrawCharts();
+        var from=Field(since.ToString("yyyy-MM-dd",Inv));var to=Field(until.ToString("yyyy-MM-dd",Inv));
+        var dates=Row(LabelOf(T("图表日期")),DayPicker(from),LabelOf("–"),DayPicker(to),Btn("应用",()=>{
+            DateTime? a=ReadDay(from),b=ReadDay(to);
+            if(!a.HasValue||!b.HasValue||a>b||a.Value.Year<1900||b.Value.Year>2999)throw new ArgumentException(T("日期范围无效"));
+            since=a.Value;until=b.Value;DrawCharts();
         },1),Btn("全部",()=>{SetRange();DrawCharts();}));
         int off=Offset();
         var zone=Row(LabelOf("UTC"+(off<0?"−":"+")+TimeSpan.FromMinutes(Math.Abs(off)).ToString(@"hh\:mm"),12,sub),Info(L("固定首次启用的 UTC 时差。旅行或夏令时不会重排历史记录，今日也按此时差计算。","The UTC offset at first use is kept across travel and daylight saving time, including today's totals.")));
@@ -313,7 +365,11 @@ sealed partial class Studio {
             Info(L("只显示大于阈值的组。填 -1 显示零值。单击点看明细，点击坐标轴缩放，底端重置。","Show values above this threshold. Use -1 to keep zeroes. Click points for details. Click an axis to zoom or its bottom to reset."))));
         plotArea=Stack();histHost=new Border();redraw();
         heatArea=Stack();Heat();
-        dailyPanel=Fold("每日明细数据",Daily(),Flag("details_open"));
+        var daily=Stack();
+        dailyPanel=Fold("每日明细数据",daily,Flag("details_open"));
+        Action showDaily=()=>{if(daily.Children.Count==0)daily.Children.Add(Daily());};
+        dailyPanel.Expanded+=(s,e)=>showDaily();
+        if(dailyPanel.IsExpanded)showDaily();
         var review=Reviewing();
         var reviewRow=Box(Line(Row(Glyph("keyboard",primary,17),LabelOf(T(Read(At("counting.txt")).Trim()=="off"?"统计已暂停":review?"中文选词明细已开启":"中文选词明细已关闭"),13,sub),
             Info(L("单击折线点查看已记录的拼音与选词键，展开时间戳查看毫秒记录。","Click a point for recorded pinyin and selection keys. Expand timestamps for milliseconds."))),Btn(review?"停止记录":"开启选词明细",ReviewToggle,1),0),soft,5);
@@ -322,7 +378,7 @@ sealed partial class Studio {
             Box(heatArea),Box(dailyPanel)));
         ShowPage(Frame(Heading(L("统计按落盘数据展示。刷新可查看最新记录。","Refresh to load the latest saved records."),Btn("刷新",async()=>{
             int token=epoch;var oldEnd=until;
-            var next=await Task.Run(()=>(Ledger)ReadStats());if(epoch!=token)return;
+            var next=await Task.Run(()=>ReadStats());if(epoch!=token)return;
             var previous=since;var max=ledger.days.Keys.LastOrDefault();
             ledger=next;SetRange();since=previous;if(max==null||Day(max)!=oldEnd)until=oldEnd;DrawCharts();
         },0,"refresh"),Btn("导出每日",()=>Csv(false)),Btn("导出分钟",()=>Csv(true)),Btn("图表设置",()=>ChartDialog().ShowDialog(),1,"options")),chartScroll));

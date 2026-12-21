@@ -37,12 +37,15 @@ jobs:
         if: matrix.install == 'upgrade' || matrix.install == 'relocate'
         shell: pwsh
         run: |
-          $url="https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.2.2/EIME-1.2.2-Windows-x64-Setup.exe"
+          $url="https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.3.0/EIME-1.3.0-Windows-x64-Setup.exe"
           Invoke-WebRequest $url -OutFile baseline.exe
-          if ((Get-FileHash baseline.exe).Hash -ne '03c04b4d90a8fa4d15012b64ddeada108b99d7b64cd8e674c7dd4dec505ff641') { throw 'Baseline checksum mismatch' }
+          if ((Get-FileHash baseline.exe).Hash -ne 'f20a11cc808241ef86204d0d515ca7543f39d783633240113522b668e9c8763d') { throw 'Baseline checksum mismatch' }
           $p=Start-Process -FilePath .\baseline.exe -ArgumentList '/S' -WindowStyle Hidden -PassThru
           if (!$p.WaitForExit(180000) -or $p.ExitCode -ne 0) { throw 'Previous version failed' }
           Add-Content -LiteralPath "$env:APPDATA\EIME\custom_phrase.txt" -Value "UpgradeProbe`tupgradeprobe`t10000" -Encoding utf8
+          $stats=New-Item -ItemType Directory -Path "$env:APPDATA\EIME\stats" -Force
+          Set-Content "$stats\202401.times" "20240101120012345" -Encoding ascii
+          Set-Content "$stats\202401.counts" "202401011200 18 32 0" -Encoding ascii
           Start-Sleep -Seconds 2
       - name: Install on the disposable runner
         shell: pwsh
@@ -103,7 +106,22 @@ jobs:
           $product=Get-ItemProperty $key
           if ($product.Publisher -cne 'Enoogo') {throw 'Wrong installed publisher'}
           if (Test-Path "$bin\WebView2Loader.dll") {throw 'Unexpected browser runtime'}
-          if ($mode -eq 'upgrade' -and (Test-Path "$folder\v1.2.2\EIME.exe")) {throw 'Old settings executable retained'}
+          if ($mode -eq 'upgrade' -and (Test-Path "$folder\v1.3.0\EIME.exe")) {throw 'Old settings executable retained'}
+          if ($mode -in @('upgrade','relocate')) {
+            $zips=@(Get-ChildItem "$env:LOCALAPPDATA\EIME-Recovery\before-update-$ver-*.zip")
+            if ($zips.Count -ne 1) { throw 'Expected one automatic backup' }
+            $z=[IO.Compression.ZipFile]::OpenRead($zips[0].FullName)
+            try {
+              $manifest=New-Object IO.StreamReader($z.GetEntry('EIME.json').Open())
+              $index=$manifest.ReadToEnd() | ConvertFrom-Json
+              $manifest.Dispose()
+              foreach ($name in 'custom_phrase.txt','stats/202401.times','stats/202401.counts') {
+                $row=$index.Files | Where-Object PathName -eq "profile/$name"
+                $actual=[Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes("$env:APPDATA\EIME\$name")))
+                if ($row.Digest -ne $actual -or !$z.GetEntry("profile/$name")) {throw "Profile data mismatch $name"}
+              }
+            } finally {$z.Dispose()}
+          }
           $components=@('.\setup.exe', "$folder\Uninstall.exe", "$bin\EIME.exe", "$bin\EimeServer.exe", "$bin\EimeDeploy.exe", "$bin\Eimex86.dll", "$bin\Eimex64.dll")
           foreach ($component in $components) {
             $company=(Get-Item -LiteralPath $component).VersionInfo.CompanyName

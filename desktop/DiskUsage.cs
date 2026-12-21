@@ -105,6 +105,8 @@ sealed partial class Studio {
           case "custom_emoji.dict.yaml":return "learned";
           case "stats":
             if(name.EndsWith(".counts"))return "counts";
+            if(name.EndsWith(".time.gz"))return "times";
+            if(name.EndsWith(".keys.dpapi"))return "history";
             if(name.EndsWith(".times"))return "times";
             if(name.EndsWith(".pinyin"))return "review";
             if(name.EndsWith(".tsv")||name.EndsWith(".path"))return "history";

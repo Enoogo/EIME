@@ -34,7 +34,7 @@ def package():
     assert all(not banned.search(str(p)) for p in paths)
     assert not list((payload/'Pictures').glob('*fail*.png'))
     assert not list((payload/'Pictures').glob('test-*.png'))
-    assert all(p.suffix.lower() not in {'.pinyin','.counts','.times','.ldb'} for p in paths)
+    assert all(p.suffix.lower() not in {'.pinyin','.counts','.times','.ldb','.dpapi','.gz','.zip'} for p in paths)
     for binary in payload.glob('Eime*'):
         blob=binary.read_bytes().lower()
         for encoding in ('utf-8','utf-16le'):
@@ -44,7 +44,7 @@ def package():
     legacy=[Path(x) for x in (ROOT/'installer/legacy-files.txt').read_text().splitlines()]
     assert all(not x.is_absolute() and '..' not in x.parts for x in legacy)
     with (OUT/'previous.nsh').open('w',encoding='utf-8-sig') as f:
-        for v in ['1.0.0','1.0.1','1.1.0','1.2.0','1.2.1','1.2.2']:
+        for v in ['1.0.0','1.0.1','1.1.0','1.2.0','1.2.1','1.2.2','1.3.0']:
             assert v!=VERSION
             prefix='${ROOT}\\v'+v
             print(f'  IfFileExists "{prefix}\\EimeServer.exe" 0 end_{v.replace(".","_")}',file=f)
@@ -64,6 +64,10 @@ def package():
     subprocess.run([TOOLS/'reference/7z.exe','x',exe,'-o'+str(dest),'-y'],check=True,stdout=subprocess.DEVNULL)
     assert digest(next(dest.rglob('EimeLocation.exe')))==digest(OUT/'EimeLocation.exe')
     extracted=next(dest.rglob('EIME.exe')).parent
+    helper=next(dest.rglob('PrepareUpgrade.exe'))
+    assert digest(helper)==digest(payload/"EIME.exe")
+    for name in ("EimeDeploy.exe","rime.dll"):
+        assert digest(helper.parent/name)==digest(payload/name)
     for p in paths:
         assert digest(extracted/p)==digest(payload/p),p
     run([sys.executable,'tests/metadata.py','--extracted',extracted,exe,next(dest.rglob('EimeLocation.exe'))])

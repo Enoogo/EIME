@@ -50,86 +50,121 @@ sealed partial class Studio {
         if(!int.TryParse(hhmm.Substring(0,2),out h) || !int.TryParse(hhmm.Substring(2,2),out m) || h<0 || m<0 || h>=24 || m>=60)return false;
         return 60*h+m>=start && 60*h+m<=end;
     }
-    object Detail(Map p) {
+    sealed class MinuteDetail {
+        public string Day{get;set;}
+        public string Time{get;set;}
+        public string Body{get;set;}
+    }
+    sealed class DetailPage {
+        public List<MinuteDetail> Rows=new List<MinuteDetail>();
+        public int Unreadable;
+        public bool Truncated;
+    }
+    static string ChooseText(string code,string key,bool en){
+        return code+" ["+(key=="Space"?(en?"Space":"空格"):key)+"]";
+    }
+    DetailPage Detail(Map p) {
         DateTime first,last;
-        var culture=System.Globalization.CultureInfo.InvariantCulture;
-        const System.Globalization.DateTimeStyles style=System.Globalization.DateTimeStyles.None;
-        if(!DateTime.TryParseExact(Get(p,"d1"),"yyyyMMdd",culture,style,out first) ||
-           !DateTime.TryParseExact(Get(p,"d2"),"yyyyMMdd",culture,style,out last) ||
-           last<first || last>first.AddDays(365) || first.Year<1899 || last.Year>3001)throw new ArgumentException("日期范围无效");
+        if(!DateTime.TryParseExact(Get(p,"d1"),"yyyyMMdd",Inv,System.Globalization.DateTimeStyles.None,out first) ||
+           !DateTime.TryParseExact(Get(p,"d2"),"yyyyMMdd",Inv,System.Globalization.DateTimeStyles.None,out last) ||
+           last<first || first.Year<1899 || last.Year>3001 || last>first.AddDays(365))throw new ArgumentException("日期范围无效");
         int m1=Convert.ToInt32(p["m1"]),m2=Convert.ToInt32(p["m2"]);
         if(m1<0||m2<m1||m2>=1440)throw new ArgumentException("分钟范围无效");
         string action=Get(p,"action");
         bool timestamps=action=="times",open=action=="open";
         string root=Read(At("stats","legacy.path")).Trim();
-        var data=new List<object>();
-        var dates=new SortedDictionary<string,List<string>>();
-        string from=first.ToString("yyyyMMdd",culture),to=last.ToString("yyyyMMdd",culture);
-        bool truncated=false;
-        int count=0,unreadable=0;
-        const int MaxRows=4000;
-        for(var month=first.AddDays(1-first.Day);month<=last&&!truncated;month=month.AddMonths(1)) {
+        var result=new DetailPage();
+        string from=first.ToString("yyyyMMdd",Inv),to=last.ToString("yyyyMMdd",Inv);
+        var localRows=new SortedDictionary<string,List<string>>(StringComparer.Ordinal);
+        int count=0;
+        // Keep the payload bounded for year-long day groups. Single minutes
+        // can always be queried independently, including on busy days.
+        const int limit=100000;
+        for(var month=first.AddDays(1-first.Day);!open&&month<=last&&!result.Truncated;month=month.AddMonths(1)) {
             string suffix=timestamps?".times":".pinyin";
-            foreach(string row in Lines(At("stats",month.ToString("yyyyMM",culture)+suffix))) {
-                if(row.Length<14||!InWindow(row.Substring(8,4),m1,m2))continue;
-                var day=row.Substring(0,8);
-                if(String.CompareOrdinal(day,from)<0||String.CompareOrdinal(day,to)>0)continue;
-                if(!dates.ContainsKey(day))dates[day]=new List<string>();
+            foreach(string row in Lines(At("stats",month.ToString("yyyyMM",Inv)+suffix))) {
+                if(row.Length<14||String.CompareOrdinal(row,0,from,0,8)<0||String.CompareOrdinal(row,0,to,0,8)>0)continue;
+                var minute=row.Substring(8,4);
+                if(!InWindow(minute,m1,m2))continue;
+                string slot=row.Substring(0,12);
+                List<string> entries;
+                if(!localRows.TryGetValue(slot,out entries))localRows.Add(slot,entries=new List<string>());
                 if(timestamps) {
                     if(row.Length!=17||!row.All(Char.IsDigit))continue;
-                    dates[day].Add(Clock(row.Substring(8))); count++;
+                    entries.Add(Clock(row.Substring(8))); count++;
                 } else {
                     if(row[12]!=' ')continue;
                     string records=ReviewLine(row.Substring(13));
-                    if(records.Length==0){unreadable++;continue;}
+                    if(records.Length==0){result.Unreadable++;continue;}
                     foreach(var record in records.Split('\n')){
                         if(!Regex.IsMatch(record,@"^[a-z']{1,96}\t(Space|\d)$"))continue;
-                        dates[day].Add(row.Substring(8,4)+"\t"+record);count++;
+                        string[] pair=record.Split('\t');
+                        entries.Add(ChooseText(pair[0],pair[1],english));count++;
                     }
                 }
-                if(count>=MaxRows){truncated=true;break;}
+                if(count>=limit){result.Truncated=true;break;}
             }
         }
-        int length=0;
+        var days=localRows.GroupBy(x=>x.Key.Substring(0,8)).ToDictionary(g=>g.Key,g=>g.ToList());
         for(var current=first;current<=last;current=current.AddDays(1)) {
-            string day=current.ToString("yyyyMMdd",culture);
-            var legacy=new List<string>();
-            var currentRows=dates.ContainsKey(day)?dates[day]:new List<string>();
-            if(root.Length>0 && !root.StartsWith(@"\\") && Path.IsPathRooted(root)) {
-                bool found=false;
-                var src=Path.Combine(root,timestamps?"keylog_ts":"keylog",day+".txt");
-                foreach(var line in Lines(src)){
-                    if(line.Length<4)continue;
-                    if(InWindow(line,m1,m2))found=true;
-                    else if(!open || !found)continue;
-                    if(timestamps && (line.Length!=9||!line.All(Char.IsDigit)))continue;
-                    legacy.Add(timestamps?Clock(line):line);
-                    length+=line.Length;
-                    if(length>1000000||++count>=MaxRows){truncated=true;break;}
+            string day=current.ToString("yyyyMMdd",Inv);
+            var groups=new SortedDictionary<string,List<string>>(StringComparer.Ordinal);
+            var imported=At("stats","legacy-details",LegacyName(day,timestamps));
+            bool external=root.Length>0&&!root.StartsWith(@"\\")&&Path.IsPathRooted(root);
+            var linked=external?Path.Combine(root,timestamps?"keylog_ts":"keylog",day+".txt"):"";
+            var legacy=Enumerable.Empty<string>();
+            if(!open&&File.Exists(imported)){
+                try{legacy=LegacyLines(DecodeLegacy(imported,timestamps));}
+                catch(CryptographicException){result.Unreadable++;}
+                catch(InvalidDataException){result.Unreadable++;}
+            }else if(external)legacy=Lines(linked);
+            bool found=false;
+            var lines=new List<string>();
+            int length=0;
+            foreach(string line in legacy){
+                if(line.Length<4)continue;
+                if(InWindow(line,m1,m2))found=true;
+                else if(!open||!found)continue;
+                if(open){
+                    lines.Add(line);length+=line.Length;
+                    if(length>=1000000||lines.Count>=4000)break;
+                    continue;
                 }
+                if(timestamps&&(line.Length!=9||!line.All(Char.IsDigit)))continue;
+                if(count>=limit){result.Truncated=true;break;}
+                string slot=line.Substring(0,4);
+                if(!groups.ContainsKey(slot))groups.Add(slot,new List<string>());
+                groups[slot].Add(timestamps?Clock(line):line.Substring(4).Trim());count++;
             }
-            if(legacy.Count+currentRows.Count>0) {
-                if(open) {
-                    // Opening a plaintext copy is intentionally restricted to legacy documents.
-                    // Never turn protected EIME review data into plaintext files automatically.
-                    if(legacy.Count==0)continue;
-                    string copy=Path.Combine(local,"copies","EIME-"+day+"-"+m1+".txt");
-                    string copies=Path.GetDirectoryName(copy);
-                    if(Directory.Exists(copies)) {
-                        foreach(var file in Directory.GetFiles(copies,"EIME-*.txt")){
-                            if(!Regex.IsMatch(Path.GetFileName(file),@"^EIME-\d{8}-\d{1,4}\.txt$")||file==copy)continue;
-                            try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
-                        }
-                    }
-                    Atomic(copy,string.Join("\r\n",legacy));
-                    Process.Start(new ProcessStartInfo(copy){UseShellExecute=true});
-                    return new{ok=true};
+            // Only explicitly linked plaintext documents support "open copy".
+            if(open&&lines.Count>0){
+                string copy=Path.Combine(local,"copies","EIME-"+day+"-"+m1+".txt");
+                string copies=Path.GetDirectoryName(copy);
+                if(Directory.Exists(copies))foreach(var file in Directory.GetFiles(copies,"EIME-*.txt")){
+                    if(!Regex.IsMatch(Path.GetFileName(file),@"^EIME-\d{8}-\d{1,4}\.txt$")||file==copy)continue;
+                    try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
                 }
-                data.Add(new{day=day,legacy=legacy,rows=currentRows});
+                Atomic(copy,string.Join("\r\n",lines));
+                Process.Start(new ProcessStartInfo(copy){UseShellExecute=true});
+                return result;
             }
-            if(length>1000000 || count>=MaxRows && legacy.Count>0)break;
+            if(days.ContainsKey(day))foreach(var item in days[day]){
+                string slot=item.Key.Substring(8);
+                if(!groups.ContainsKey(slot))groups.Add(slot,item.Value);
+                else groups[slot].AddRange(item.Value);
+            }
+            bool header=true;
+            foreach(var item in groups){
+                if(item.Value.Count==0)continue;
+                if(timestamps)item.Value.Sort(StringComparer.Ordinal);
+                result.Rows.Add(new MinuteDetail{
+                    Day=header?current.ToString("yyyy-MM-dd",Inv):"",
+                    Time=item.Key.Insert(2,":"),
+                    Body=string.Join("   ",item.Value)});
+                header=false;
+            }
         }
-        return new{ok=!open,total=data.Count,days=data,reason="no_keys",truncated=truncated,unreadable=unreadable};
+        return result;
     }
 }
 }

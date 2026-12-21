@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 namespace Eime {
 sealed partial class Studio {
@@ -63,6 +64,17 @@ sealed partial class Studio {
     // for counter flush and Rime finalization before acknowledging the lease.
     // glog retains a write handle across Rime maintenance. For operations
     // that replace log files, wait for an orderly shutdown of our own server.
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern bool QueryFullProcessImageNameW(IntPtr process,uint flags,StringBuilder file,ref int length);
+    static bool RunningFrom(Process process,string path){
+        // MainModule cannot enumerate a 64-bit engine from a 32-bit UI.
+        int length=1024;
+        var file=new StringBuilder(length);
+        try{
+            if(QueryFullProcessImageNameW(process.Handle,0,file,ref length))return Same(file.ToString(),path);
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }catch(InvalidOperationException){return false;}
+    }
     void Offline(Action action){
         string exe=Path.Combine(home,"EimeServer.exe");
         var start=new ProcessStartInfo(exe,"/q"){WorkingDirectory=home,UseShellExecute=false,CreateNoWindow=true};
@@ -74,7 +86,7 @@ sealed partial class Studio {
         start.EnvironmentVariables["APPDATA"]=Path.GetDirectoryName(profile);
         start.EnvironmentVariables["TEMP"]=local;start.EnvironmentVariables["TMP"]=local;
 #endif
-        var servers=Process.GetProcessesByName("EimeServer").Where(p=>(pid==0||p.Id==pid)&&p.SessionId==session&&Same(p.MainModule.FileName,exe)).ToList();
+        var servers=Process.GetProcessesByName("EimeServer").Where(p=>(pid==0||p.Id==pid)&&p.SessionId==session&&RunningFrom(p,exe)).ToList();
         if(servers.Count==0){action();return;}
         using(var quit=Process.Start(start))if(!quit.WaitForExit(15000))throw new IOException("EIME timeout");
         foreach(var p in servers)if(!p.WaitForExit(15000))throw new IOException("EIME timeout");

@@ -11,6 +11,15 @@ def prepare():
     if profile.parent.exists():profile.parent.rename(OUT/('preview-archive-'+__import__('uuid').uuid4().hex[:8]))
     shutil.copytree(ROOT/'defaults',profile,dirs_exist_ok=True)
     (profile/'stats').mkdir(exist_ok=True)
+    # Exercise the normal storage proportions with unpersonalized build data.
+    # The copied public dictionary and cache stay inside the disposable preview.
+    (profile/'build').mkdir(exist_ok=True)
+    shutil.copyfile(APP/'data/luna_pinyin.dict.yaml',profile/'build/luna_pinyin.dict.yaml')
+    cache=profile.parent/'local'
+    cache.mkdir(exist_ok=True)
+    (cache/'example.cache').write_bytes(bytes(384*1024))
+    (profile/'sync').mkdir(exist_ok=True)
+    (profile/'sync/example.txt').write_bytes(bytes(1012*1024))
     rng=random.Random(131)
     today=datetime.date.today()
     counts=[]; times=[]
@@ -54,7 +63,7 @@ if __name__=='__main__':
     assert res.returncode==0
     for name in ('overview','dictionary','editor','options','expert','backup','storage',
                  'storage-files','stats','minute','histogram','rhythm','details',
-                 'chart-settings','hover','point','timing','appearance'):
+                 'chart-settings','hover','point','timing','appearance','legacy'):
         image=ROOT/'Pictures'/(name+'.png')
         assert image.stat().st_mtime>=begin and image.stat().st_size>1024,name
     sys.exit(res.returncode)

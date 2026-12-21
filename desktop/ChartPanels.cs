@@ -18,52 +18,96 @@ using Microsoft.Win32;
 namespace Eime {
 using Map=Dictionary<string,object>;
 sealed partial class Studio {
-    void Heat(){
-        heatArea.Children.Clear();
-        var values=new long[7,24];long max=1;
-        var days=new SortedDictionary<DateTime,long>();
-        foreach(var p in ledger.minutes){
-            var time=ParseDate(p.Key);
-            if(time<since||time.Date>until)continue;
-            int i=(int)time.DayOfWeek,h=time.Hour;
-            long n=heatMetric==2?(p.Value[0]>0||p.Value[1]>0?1:0):p.Value[heatMetric];
-            values[i,h]+=n;max=Math.Max(max,values[i,h]);
-            var stamp=time.Date.AddHours(h);
-            if(!days.ContainsKey(stamp))days[stamp]=0;days[stamp]+=n;
+    // One hit-tested visual replaces 168 independently templated buttons.
+    sealed class HeatMap : FrameworkElement {
+        readonly Studio ui;
+        readonly long[,] values=new long[7,24];
+        readonly Brush[,] colors=new Brush[7,24];
+        readonly int metric;
+        int focus=-1;
+        double CellWidth{get{return Math.Max(1,(ActualWidth-40)/24);}}
+        public HeatMap(Studio owner){
+            ui=owner;metric=ui.heatMetric;Height=238;Focusable=true;Cursor=Cursors.Hand;
+            long max=1;
+            foreach(var sample in ui.ledger.minutes){
+                var date=sample.Time;
+                if(date<ui.since||date.Date>ui.until)continue;
+                long n=Amount(sample);
+                int r=((int)date.DayOfWeek+6)%7;
+                values[r,date.Hour]+=n;max=Math.Max(max,values[r,date.Hour]);
+            }
+            for(int r=0;r<7;r++)for(int h=0;h<24;h++)
+                colors[r,h]=Mix(ui.soft,ui.primary,Math.Sqrt(Math.Max(0,(double)values[r,h]/max)));
+            MouseMove+=(s,e)=>Highlight(AtPoint(e.GetPosition(this)));
+            MouseLeave+=(s,e)=>{if(!IsKeyboardFocused)Highlight(-1);};
+            MouseLeftButtonDown+=(s,e)=>{int i=AtPoint(e.GetPosition(this));if(i>=0){Highlight(i);Focus();Open();}};
+            GotKeyboardFocus+=(s,e)=>{if(focus<0)Highlight(0);};
+            LostKeyboardFocus+=(s,e)=>Highlight(-1);
+            KeyDown+=(s,e)=>{
+                int next=focus;
+                switch(e.Key){
+                    case Key.Left: if(focus%24!=0)--next;break;
+                    case Key.Right: if(focus%24!=23)++next;break;
+                    case Key.Up: next-=24;break;
+                    case Key.Down: next+=24;break;
+                    case Key.Space:case Key.Enter: Open();e.Handled=true;return;
+                    default:return;
+                }
+                if(next>=0&&next<168)Highlight(next);
+                e.Handled=true;
+            };
         }
-        heatArea.Children.Add(Line(Row(LabelOf(T("一周输入节奏"),19,ink,true),Info(L("每格为所选范围内同一星期和小时的总量，不受隐藏阈值影响。","Each cell totals that weekday and hour over the chosen dates, before thresholds."))),
-            Choices(new[]{"上屏字数","按键次数","活跃分钟"},heatMetric,v=>{heatMetric=v;Heat();})));
-        var grid=new UniformGrid{Columns=25,Rows=8};grid.Children.Add(new Border());
-        for(int hour=0;hour<24;hour++)grid.Children.Add(LabelOf(hour.ToString("00"),11,sub));
-        for(int i=1;i<=7;i++){
-            int k=i%7;grid.Children.Add(LabelOf(T(week[k]),12,sub));
-            for(int j=0;j<24;j++){
-                int h=j;
-                var title=T(week[k])+"  "+h.ToString("00")+":00  ·  "+values[k,h].ToString("N0");
-                var cell=Tap(new Border(),()=>{
-                    var entries=Stack();
-                    Window win=Dialog(title,Scroll(Box(entries)));
-                    foreach(var day in days.Where(x=>(int)x.Key.DayOfWeek==k&&x.Key.Hour==h)){
-                        DateTime d=day.Key.Date;
-                        entries.Children.Add(Btn(d.ToString("yyyy-MM-dd",Inv)+"   ·   "+day.Value.ToString("N0"),()=>{
-                            win.Close();since=until=d;chartOptions["view"]="minute";DrawCharts();
-                        },1));
-                    }
-                    if(entries.Children.Count==0)entries.Children.Add(LabelOf(T("暂无记录")));
-                    win.ShowDialog();
-                },Mix(soft,primary,Math.Sqrt((double)values[k,h]/max)),1);
-                cell.PreviewKeyDown+=(s,e)=>{
-                    if(e.Key==Key.Left||e.Key==Key.Right||e.Key==Key.Up||e.Key==Key.Down){
-                        int next=grid.Children.IndexOf(cell)+(e.Key==Key.Left?-1:e.Key==Key.Right?1:e.Key==Key.Up?-25:25);
-                        if(next>=26&&next<grid.Children.Count&&next%25!=0)grid.Children[next].Focus();
-                        e.Handled=true;
-                    }
-                };
-                cell.Height=25;cell.Margin=new Thickness(2);cell.ToolTip=title;
-                System.Windows.Automation.AutomationProperties.SetName(cell,title);grid.Children.Add(cell);
+        long Amount(Sample p){return metric==2?(p.Words>0||p.Keys>0?1:0):metric==0?p.Words:p.Keys;}
+        int AtPoint(Point p){
+            if(p.X<40||p.Y<28||p.Y>=238||p.X>=ActualWidth)return -1;
+            return (int)((p.Y-28)/30)*24+(int)((p.X-40)/CellWidth);
+        }
+        string Caption(int i){
+            return ui.T(week[(i/24+1)%7])+"  "+(i%24).ToString("00")+":00  ·  "+values[i/24,i%24].ToString("N0");
+        }
+        void Highlight(int i){
+            if(i==focus)return;
+            focus=i;ToolTip=i<0?null:Caption(i);
+            System.Windows.Automation.AutomationProperties.SetName(this,i<0?ui.T("一周输入节奏"):Caption(i));
+            InvalidateVisual();
+        }
+        void Open(){
+            if(focus<0)return;
+            int col=focus%24,row=focus/24;
+            var entries=ui.Stack();var win=ui.Dialog(Caption(focus),ui.Scroll(ui.Box(entries)));
+            var data=ui.ledger.minutes.Where(p=>p.Time>=ui.since&&p.Time.Date<=ui.until&&
+                p.Time.Hour==col&&((int)p.Time.DayOfWeek+6)%7==row).GroupBy(p=>p.Time.Date);
+            foreach(var group in data){
+                var date=group.Key;
+                entries.Children.Add(ui.Btn(date.ToString("yyyy-MM-dd",Inv)+"   ·   "+group.Sum(p=>Amount(p)).ToString("N0"),()=>{
+                    win.Close();ui.since=ui.until=date;ui.chartOptions["view"]="minute";ui.DrawCharts();
+                },1));
+            }
+            if(entries.Children.Count==0)entries.Children.Add(ui.LabelOf(ui.T("暂无记录")));
+            win.ShowDialog();
+        }
+        protected override void OnRender(DrawingContext dc){
+            double w=CellWidth;
+            var style=new Typeface(ui.FontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);
+            Action<string,double,double> label=(s,x,y)=>{
+                var text=new FormattedText(s,Inv,FlowDirection.LeftToRight,style,12,ui.sub,VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                dc.DrawText(text,new Point(x-text.Width/2,y-text.Height/2));
+            };
+            for(int i=0;i<24;i++)label(i.ToString("00"),40+(i+.5)*w,14);
+            for(int r=0;r<7;r++){
+                label(ui.T(week[(r+1)%7]),16,43+30*r);
+                for(int h=0;h<24;h++){
+                    var rect=new Rect(42+h*w,30+30*r,Math.Max(1,w-4),26);
+                    dc.DrawRoundedRectangle(colors[r,h],focus==r*24+h?new Pen(ui.ink,2):null,rect,7,7);
+                }
             }
         }
-        heatArea.Children.Add(grid);
+    }
+    void Heat(){
+        heatArea.Children.Clear();
+        heatArea.Children.Add(Line(Row(LabelOf(T("一周输入节奏"),19,ink,true),Info(L("每格为所选范围内同一星期和小时的总量，不受隐藏阈值影响。","Each cell totals that weekday and hour over the chosen dates, before thresholds."))),
+            Choices(new[]{"上屏字数","按键次数","活跃分钟"},heatMetric,v=>{heatMetric=v;Heat();})));
+        heatArea.Children.Add(new HeatMap(this));
     }
     void HistogramDetails(Bins bins,int i,long size,int j){
         var list=new ListBox{Background=paper,Foreground=ink};
@@ -75,36 +119,62 @@ sealed partial class Studio {
         win.ShowDialog();
     }
     Window detailWindow;
-    async Task<string> DetailText(Bin b,bool minute,string action){
+    async Task<DetailPage> ReadDetail(Bin b,bool minute,string action){
         var p=new Map{{"d1",b.start.ToString("yyyyMMdd",Inv)},{"d2",b.end.ToString("yyyyMMdd",Inv)},
             {"m1",minute?b.start.Hour*60+b.start.Minute:0},{"m2",minute?b.end.Hour*60+b.end.Minute:1439},{"action",action}};
-        dynamic result=await Task.Run(()=>Detail(p));
-        if(action=="open")return "";
-        var text=new StringBuilder();
-        foreach(dynamic group in result.days){
-            text.AppendLine(ParseDate(group.day).ToString("yyyy-MM-dd",Inv));
-            foreach(string line in group.legacy)text.AppendLine(line);
-            foreach(string line in group.rows)text.AppendLine(action=="times"?line:line.Insert(2,":").Replace("\t","     "));
-        }
-        if(result.unreadable>0)text.AppendLine(L("当前 Windows 账户无法读取部分明细。","Some records cannot be read by this Windows account."));
-        if(result.truncated)text.AppendLine(L("已截断，请缩小时间范围。","Truncated. Select a shorter time range."));
-        return text.Length==0?T("暂无记录"):text.ToString();
+        return await Task.Run(()=>Detail(p));
+    }
+    static readonly DataTemplate detailTemplate=(DataTemplate)System.Windows.Markup.XamlReader.Parse(
+        @"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>
+        <StackPanel Margin='8,5'>
+          <TextBlock Text='{Binding Day}' FontSize='13' FontWeight='SemiBold' Foreground='{DynamicResource Primary}' Margin='0,3,0,10'>
+           <TextBlock.Style><Style TargetType='TextBlock'><Style.Triggers><DataTrigger Binding='{Binding Day}' Value=''><Setter Property='Visibility' Value='Collapsed'/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+          </TextBlock>
+          <DockPanel>
+            <Border Background='{DynamicResource Tonal}' VerticalAlignment='Top' Padding='9,3' CornerRadius='8' Margin='0,0,12,0'>
+              <TextBlock Text='{Binding Time}' Foreground='{DynamicResource OnTonal}' FontWeight='SemiBold' FontSize='13'/>
+            </Border>
+            <TextBlock Text='{Binding Body}' TextWrapping='Wrap' LineHeight='26' FontSize='14'/>
+          </DockPanel>
+        </StackPanel></DataTemplate>");
+    ListBox Timeline(double height){
+        var list=new ListBox{ItemTemplate=detailTemplate,Height=height,Background=paper,Foreground=ink,BorderThickness=new Thickness(0)};
+        var style=new Style(typeof(ListBoxItem));
+        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Stretch));
+        list.ItemContainerStyle=style;
+        ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
+        VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
+        VirtualizingPanel.SetScrollUnit(list,ScrollUnit.Pixel);
+        return list;
+    }
+    void FillTimeline(ListBox list,DetailPage data){
+        if(data.Unreadable>0)data.Rows.Add(new MinuteDetail{Body=L("当前账户无法读取部分记录。","Some records are unavailable to this Windows account."),Time="!"});
+        if(data.Truncated)data.Rows.Add(new MinuteDetail{Body=L("记录较多，请缩小时间范围。","Narrow the time range for more details."),Time="…"});
+        if(data.Rows.Count==0)data.Rows.Add(new MinuteDetail{Body=T("暂无记录"),Time="—"});
+        list.ItemsSource=data.Rows;
     }
     async void SelectPoint(Bin b,bool minute,bool open){
-        if(open){await DetailText(b,minute,"open");return;}
+        if(open){await ReadDetail(b,minute,"open");return;}
         if(detailWindow!=null)detailWindow.Close();
-        var records=Field("",double.NaN,true);records.IsReadOnly=true;records.Height=235;
-        var times=Field("",double.NaN,true);times.IsReadOnly=true;times.Height=160;
+        var records=Timeline(215);var times=Timeline(185);
         var fold=Fold("毫秒时间戳",times);
-        fold.Expanded+=async(s,e)=>{if(times.Text=="")times.Text=await DetailText(b,minute,"times");};
-        var panel=Stack(LabelOf(b.Caption(minute),20,ink,true),Columns(Box(LabelOf(T("上屏字数")+"    "+b.words,16,PlotColor(0),true),soft),
-            Box(LabelOf(T("按键次数")+"    "+b.keys,16,PlotColor(1),true),soft)),records,fold);
-        detailWindow=Dialog("中文选词明细",Scroll(Box(panel)),585,570);
-        detailWindow.Closed+=(s,e)=>detailWindow=null;
-        #if PREVIEW
-        detailWindow.Opacity=0;detailWindow.ShowActivated=false;
+        bool loading=false;
+        fold.Expanded+=async(s,e)=>{
+            if(loading)return;loading=true;
+            try{FillTimeline(times,await ReadDetail(b,minute,"times"));}
+            catch{loading=false;throw;}
+        };
+        var panel=Stack(LabelOf(b.Caption(minute),21,ink,true),Columns(Box(LabelOf(T("上屏字数")+"    "+b.words,16,PlotColor(0),true),soft),
+            Box(LabelOf(T("按键次数")+"    "+b.keys,16,PlotColor(1),true),soft)),records,new Border{Height=1,Background=edge,Margin=Pad(6,8)},fold);
+        var win=Dialog("中文选词明细",Scroll(Box(panel)),650,525);detailWindow=win;
+        fold.Expanded+=(s,e)=>win.Height=Math.Min(SystemParameters.WorkArea.Height-30,730);
+        fold.Collapsed+=(s,e)=>win.Height=525;
+        win.Closed+=(s,e)=>{if(detailWindow==win)detailWindow=null;};
+#if PREVIEW
+        win.Opacity=0;win.ShowActivated=false;
 #endif
-        detailWindow.Show();records.Text=await DetailText(b,minute,"keys");
+        win.Show();var detail=await ReadDetail(b,minute,"keys");
+        if(detailWindow==win)FillTimeline(records,detail);
     }
     Window ChartDialog(){
         var options=new Dictionary<string,string>(chartOptions);

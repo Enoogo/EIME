@@ -131,22 +131,9 @@ sealed partial class Studio {
             totals.Children.Add(Columns(Stack(LabelOf(T("个人数据"),14,sub),LabelOf(SizeText(basis==1?report.userAllocated:report.user),26,primary,true)),
                 Stack(LabelOf(T("当前版本程序"),14,sub),LabelOf(SizeText(basis==1?report.programAllocated:report.program),26,ink,true)),
                 Stack(LabelOf(report.scanned+"   ·   "+report.files+" "+T("个文件"),13,sub),Choices(new[]{"文件大小","磁盘占用"},basis,i=>{basis=i;render();},170))));
-            var bar=new Grid{Height=12,Margin=Pad(4,10)};
-            foreach(var i in Enumerable.Range(1,4)){
-                var group=report.groups.Where(b=>b.group==cats[i]);
-                bar.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(group.Sum(b=>size(b)),GridUnitType.Star)});
-                var part=new Border{Background=ColorOf(accents[i]),ToolTip=T(cats[i])+" · "+SizeText(group.Sum(b=>size(b)))};
-                Grid.SetColumn(part,i-1);bar.Children.Add(part);
-            }
-            totals.Children.Add(bar);
-            var legend=new WrapPanel();
-            for(int i=1;i<=4;i++){
-                int category=i;
-                legend.Children.Add(Tap(LabelOf("● "+T(cats[i])+"   "+SizeText(report.groups.Where(b=>b.group==cats[category]).Sum(b=>size(b))),13,dark?Mix(ColorOf(accents[i]),Brushes.White,.6):ColorOf(accents[i]),true),()=>{
-                    kind=kind==category?0:category;categoryPicker.SelectedIndex=kind;
-                },null,5));
-            }
-            totals.Children.Add(legend);
+            totals.Children.Add(MetricsBar(report.groups,cats,size,kind,index=>{
+                categoryPicker.SelectedIndex=kind==index?0:index;
+            }));
             if(report.skipped+report.unavailable>0)totals.Children.Add(LabelOf(L("无法完整读取的项目 ","Unreadable items ")+(report.skipped+report.unavailable),13,sub));
             var groups=report.groups.Where(b=>(kind==0||b.group==cats[kind])&&
                 (T(b.title)+T(b.group)+b.location.path+string.Concat(b.largest.Select(f=>f.path))).IndexOf(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0);
@@ -156,7 +143,9 @@ sealed partial class Studio {
             foreach(var bucket in groups){
                 var loc=bucket.location;
                 var details=Stack();
-                var exp=Fold(T(bucket.title)+"   ·   "+bucket.count,details);
+                var exp=Fold(T(bucket.title)+"   ·   "+bucket.count+" "+T("个文件"),details);
+                var symbol=Glyph(new[]{"storage","dict","stats","backup","folder","storage"}[Array.IndexOf(cats,bucket.group)],CategoryTone(Array.IndexOf(cats,bucket.group)),18);
+                var badge=new Border{Child=symbol,Width=40,Height=40,CornerRadius=new CornerRadius(20),Background=Mix(paper,CategoryTone(Array.IndexOf(cats,bucket.group)),dark?.24:.11),Margin=new Thickness(2,0,14,0),VerticalAlignment=VerticalAlignment.Center};
                 exp.Expanded+=(s,e)=>{
                     if(details.Children.Count>0)return;
                     foreach(var file in bucket.largest)details.Children.Add(Line(LabelOf(file.path,12,sub),Row(LabelOf(SizeText(basis==0?file.size:file.allocated),13),buttons(file))));
@@ -165,7 +154,11 @@ sealed partial class Studio {
                 var label=LabelOf(Physical(path)+(loc.file?"\\"+Path.GetFileName(loc.path):""),12,sub);
                 label.ToolTip=label.Text;
                 Action move=bucket.id=="program"?(Action)ChangeInstallation:()=>Relocate(path);
-                body.Children.Add(Line(Stack(exp,label),Row(Info(T(bucket.description)),LabelOf(SizeText(size(bucket)),15,primary,true),buttons(loc),Btn("更改位置",move,1)),8));
+                label.Margin=new Thickness(8,0,2,0);
+                var header=new DockPanel();header.Children.Add(badge);
+                header.Children.Add(Stack(exp,label));
+                if(body.Children.Count>0)body.Children.Add(new Border{Height=1,Background=edge,Margin=new Thickness(58,0,0,0)});
+                body.Children.Add(Line(header,Row(Info(T(bucket.description)),LabelOf(SizeText(size(bucket)),15,primary,true),buttons(loc),Btn("更改位置",move,1)),9));
             }
         };
         search.TextChanged+=(s,e)=>render();

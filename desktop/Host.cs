@@ -32,7 +32,7 @@ sealed partial class Studio : Window {
     Map appearance;
     string pageId;
     bool unsaved,english,dark;
-    Brush ink,sub,primary,paper,surface,tint,soft,edge,onPrimary;
+    Brush ink,sub,primary,paper,surface,tint,soft,edge,onPrimary,onTonal,outline;
     Grid shell;
     int epoch;
     string Resource(string name){
@@ -41,6 +41,7 @@ sealed partial class Studio : Window {
     string T(string s){return english&&s!=null&&en.ContainsKey(s)?en[s]:s;}
     string L(string zh,string us){return english?us:zh;}
     [STAThread] static void Main(string[] args){
+        bool upgrade=args.Length==1&&(args[0]=="/prepare-upgrade"||args[0]=="/migrate-profile");
         try{
             RenderOptions.ProcessRenderMode=System.Windows.Interop.RenderMode.SoftwareOnly;
             var app=new Application();
@@ -48,6 +49,11 @@ sealed partial class Studio : Window {
             if(args.Contains("/test-stats")){ProbeStats();return;}
 #endif
             var window=new Studio(args);
+            if(upgrade){
+                if(args[0]=="/prepare-upgrade")window.PrepareUpgrade();
+                else window.MigrateProfile();
+                return;
+            }
             app.DispatcherUnhandledException+=(s,e)=>{
 #if PREVIEW
                 Console.Error.WriteLine(e.Exception);Environment.Exit(2);
@@ -60,6 +66,7 @@ sealed partial class Studio : Window {
 #if PREVIEW
             Console.Error.WriteLine(ex);Environment.Exit(1);
 #else
+            if(upgrade){Environment.ExitCode=27;return;}
             MessageBox.Show(ex.Message,"EIME");
 #endif
         }
@@ -104,7 +111,10 @@ sealed partial class Studio : Window {
             if(wasDark!=dark)Navigate(pageId);
         }));
     }
-    bool Ask(string msg){return MessageBox.Show(this,msg,"EIME",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;}
+    bool Ask(string msg,bool defaultYes=false){
+        return MessageBox.Show(this,msg,"EIME",MessageBoxButton.YesNo,MessageBoxImage.Question,
+            defaultYes?MessageBoxResult.Yes:MessageBoxResult.No)==MessageBoxResult.Yes;
+    }
     bool Discard(){return !unsaved||Ask(L("放弃未保存的修改？","Discard unsaved changes?"));}
     void Warn(Exception ex){MessageBox.Show(this,T(ex.Message),"EIME",MessageBoxButton.OK,MessageBoxImage.Warning);}
     async Task Busy(Func<Task> task){
@@ -118,7 +128,7 @@ sealed partial class Studio : Window {
         catch{appearance=new Map();}
         Palette();
     }
-    int Mode(string key){int n;return int.TryParse(Get(appearance,key),out n)&&n>=0&&n<(key=="accent"?6:3)?n:0;}
+    int Mode(string key){int n;return int.TryParse(Get(appearance,key),out n)&&n>=0&&n<(key=="accent"?6:3)?n:(key=="accent"?5:0);}
     void SetLook(string key,int value){
         using(StoreLock()){appearance[key]=value;Atomic(At("appearance.json"),json.Serialize(appearance));}Palette();Navigate("home");
     }
@@ -134,16 +144,29 @@ sealed partial class Studio : Window {
         english=Mode("language")==1||Mode("language")==0&&CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="zh";
         dark=Mode("mode")==2||Mode("mode")==0&&Convert.ToInt32(Registry.GetValue(
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1))==0;
-        Brush seed=ColorOf(accents[Mode("accent")]);
-        primary=dark?Mix(seed,Brushes.White,.61):seed;
-        paper=dark?ColorOf("#202523"):Brushes.White;
-        surface=Mix(dark?ColorOf("#101412"):Brushes.White,primary,dark?.02:.036);
-        ink=dark?ColorOf("#E2EAE6"):ColorOf("#182320");
-        sub=Mix(ink,primary,.32);
-        edge=Mix(paper,sub,.24);
-        tint=Mix(paper,primary,dark?.23:.17);
-        soft=Mix(paper,primary,dark?.1:.075);
-        onPrimary=dark?ColorOf("#11201B"):Brushes.White;
+        int index=Mode("accent");
+        // Primary, secondary container and their foregrounds are separate roles.
+        // The tonal surfaces remain legible for all six seed colors.
+        primary=ColorOf(dark?new[]{"#6CDBBD","#AAC7FF","#D0BCFF","#FFB0C6","#FFB781","#B4D184"}[index]:accents[index]);
+        onPrimary=dark?Mix(Brushes.Black,primary,.27):Brushes.White;
+        tint=ColorOf((dark?new[]{"#334B44","#3D475C","#4A4458","#5C3F49","#584235","#404B32"}:
+            new[]{"#CDE8DE","#DAE2F9","#E8DEF8","#FFD9E3","#FDDDC4","#DCE7C8"})[index]);
+        onTonal=Mix(dark?Brushes.White:Brushes.Black,tint,dark?.12:.23);
+        surface=Mix(dark?ColorOf("#10110F"):ColorOf("#FCFDF9"),primary,dark?.014:.025);
+        paper=Mix(dark?ColorOf("#1B1C19"):Brushes.White,primary,dark?.038:.004);
+        ink=Mix(dark?ColorOf("#E5E5E1"):ColorOf("#191C17"),primary,.032);
+        sub=Mix(ink,paper,dark?.16:.20);
+        soft=Mix(paper,primary,dark?.095:.087);
+        edge=Mix(paper,ink,dark?.18:.20);
+        outline=Mix(paper,sub,dark?.71:.71);
+        var r=Application.Current.Resources;
+        r["Ink"]=ink;r["Primary"]=primary;r["OnPrimary"]=onPrimary;
+        r["Tonal"]=tint;r["OnTonal"]=onTonal;r["Secondary"]=sub;
+        r["Raised"]=Mix(paper,primary,dark?.16:.06);
+        r["Hover"]=Mix(paper,primary,dark?.18:.115);
+        r["Inactive"]=Mix(paper,primary,dark?.12:.13);
+        r["Outline"]=outline;r["Divider"]=edge;
+        SetupControls();
         Foreground=ink;Background=surface;
     }
     static Thickness Pad(double x,double y){return new Thickness(x,y,x,y);}
@@ -164,7 +187,7 @@ sealed partial class Studio : Window {
         var g=new UniformGrid{Rows=1};foreach(var child in children)g.Children.Add(child);return g;
     }
     Border Box(UIElement content,Brush bg=null,double pad=18){
-        return new Border{Background=bg??paper,Padding=new Thickness(pad),Margin=new Thickness(4,5,4,9),CornerRadius=new CornerRadius(21),Child=content};
+        return new Border{Background=bg??paper,Padding=new Thickness(pad),Margin=new Thickness(4,5,4,9),CornerRadius=new CornerRadius(16),Child=content};
     }
     ScrollViewer Scroll(UIElement e){
         return new ScrollViewer{Content=e,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new Thickness(0,0,8,16)};
@@ -178,24 +201,19 @@ sealed partial class Studio : Window {
         return new System.Windows.Shapes.Path{Data=Geometry.Parse(icons[name]),Stroke=color??primary,StrokeThickness=1.65,StrokeLineJoin=PenLineJoin.Round,
             StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,Stretch=Stretch.Uniform,Width=size,Height=size,Margin=Pad(5,0)};
     }
-    static readonly ControlTemplate buttonTemplate=(ControlTemplate)System.Windows.Markup.XamlReader.Parse(
-        @"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>
-        <Border CornerRadius='21' Background='{TemplateBinding Background}' Padding='{TemplateBinding Padding}'>
-        <Grid><Border Name='hover' Margin='-4' CornerRadius='18' Background='{TemplateBinding Foreground}' Opacity='0'/>
-        <ContentPresenter VerticalAlignment='Center' HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}'/></Grid></Border>
-        <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='hover' Property='Opacity' Value='0.09'/></Trigger>
-        <Trigger Property='IsPressed' Value='True'><Setter TargetName='hover' Property='Opacity' Value='0.17'/></Trigger>
-        <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.45'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
     Button Tap(UIElement child,Action action,Brush bg=null,double pad=12){
-        var b=new Button{Template=buttonTemplate,Background=bg??Brushes.Transparent,Foreground=primary,Content=child,
+        var b=new Button{Template=pillTemplate,Background=bg??Brushes.Transparent,Foreground=primary,Content=child,
             Cursor=Cursors.Hand,Padding=Pad(pad,Math.Min(9,pad)),Margin=Pad(3,3)};
         b.Click+=(s,e)=>action();return b;
     }
     Button Btn(string title,Action action,int kind=0,string icon=null){
-        var color=kind==2?onPrimary:primary;
+        var color=kind==2?onPrimary:kind==1?onTonal:primary;
         var b=Tap(Row(icon==null?null:Glyph(icon,color,16),title==""?null:LabelOf(T(title),14,color,true)),action,
             kind==2?primary:kind==1?tint:Brushes.Transparent,title==""?5:12);
-        b.Foreground=color;return b;
+        b.Foreground=color;
+        b.MinWidth=title==""?36:48;b.MinHeight=title==""?36:40;
+        if(title=="")b.Padding=new Thickness(2);
+        return b;
     }
     Button Info(string message){
         Button button=null;
@@ -209,21 +227,21 @@ sealed partial class Studio : Window {
         return button;
     }
     TextBox Field(string text,double width=140,bool multi=false){
-        return new TextBox{Template=textTemplate,Text=text,Width=width,Padding=Pad(9,6),Margin=Pad(4,3),Background=surface,BorderBrush=edge,Foreground=ink,CaretBrush=primary,
+        return new TextBox{Template=textTemplate,Text=text,Width=width,MinHeight=40,VerticalContentAlignment=multi?VerticalAlignment.Top:VerticalAlignment.Center,Padding=Pad(10,6),Margin=Pad(4,3),Background=paper,BorderBrush=outline,Foreground=ink,CaretBrush=primary,SelectionBrush=primary,
             AcceptsReturn=multi,TextWrapping=multi?TextWrapping.Wrap:TextWrapping.NoWrap,VerticalScrollBarVisibility=multi?ScrollBarVisibility.Auto:ScrollBarVisibility.Hidden,VerticalAlignment=VerticalAlignment.Center};
     }
     ComboBox Choices(IEnumerable<string> values,int current,Action<int> action,double width=155){
-        var c=new ComboBox{Template=choiceTemplate,Background=surface,Foreground=ink,BorderBrush=edge,Width=width,Margin=Pad(4,3),Padding=Pad(9,6),VerticalAlignment=VerticalAlignment.Center};
+        var c=new ComboBox{Template=choiceTemplate,Background=paper,Foreground=ink,BorderBrush=outline,MinHeight=40,Width=width,Margin=Pad(4,3),Padding=Pad(9,6),VerticalAlignment=VerticalAlignment.Center};
         foreach(var v in values)c.Items.Add(T(v));
         c.SelectedIndex=current;
         c.SelectionChanged+=(s,e)=>{if(c.SelectedIndex>=0)action(c.SelectedIndex);};return c;
     }
     CheckBox Toggle(string name,bool value,Action<bool> change){
-        var b=new CheckBox{Cursor=Cursors.Hand,Template=switchTemplate,BorderBrush=edge,Background=primary,Content=T(name),IsChecked=value,VerticalContentAlignment=VerticalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Foreground=ink,Margin=Pad(8,6)};
+        var b=new CheckBox{Cursor=Cursors.Hand,Template=switchTemplate,BorderBrush=outline,Background=primary,Content=T(name),IsChecked=value,VerticalContentAlignment=VerticalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Foreground=ink,Margin=Pad(5,1)};
         b.Click+=(s,e)=>change(b.IsChecked==true);return b;
     }
     Expander Fold(string title,UIElement panel,bool opened=false){
-        return new Expander{Header=LabelOf(T(title),16,ink,true),Content=panel,IsExpanded=opened,Foreground=primary,Padding=Pad(3,6)};
+        return new Expander{Template=foldTemplate,Header=LabelOf(T(title),16,ink,true),Content=panel,IsExpanded=opened,Foreground=primary,Padding=Pad(3,6)};
     }
     Window Dialog(string title,UIElement content,double w=510,double h=405){
         var win=new Window{Title=T(title),Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=w,Height=h,MinWidth=360,MinHeight=250,
@@ -246,25 +264,23 @@ sealed partial class Studio : Window {
         }
         shell=new Grid();
         var nav=Stack();
-        System.Windows.Media.Imaging.BitmapSource logo;
-        using(var icon=System.Drawing.Icon.ExtractAssociatedIcon(
-            System.Reflection.Assembly.GetExecutingAssembly().Location))logo=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
-        var brand=Row(new Image{Source=logo,Height=42,Width=42,Margin=Pad(10,0)},Stack(LabelOf("EIME",24,primary,true),LabelOf("Enoogo IME",11,sub)));
+        var brand=Row(BrandMark(),Stack(LabelOf("EIME",24,ink,true),LabelOf("Enoogo IME",12,sub)));
         brand.Margin=new Thickness(0,8,0,31);nav.Children.Add(brand);
         for(int i=0;i<ids.Length;i++){
             var route=ids[i];bool selected=id==route;
             if(i==4)nav.Children.Add(new Border{Background=edge,Height=1,Margin=Pad(14,14)});
-            var btn=Tap(Row(Glyph(route,selected?primary:sub,18),LabelOf("  "+T(titles[i]),14,selected?primary:sub,selected)),()=>Navigate(route),selected?tint:null);
-            btn.Height=48;btn.HorizontalContentAlignment=HorizontalAlignment.Left;nav.Children.Add(btn);
+            var btn=Tap(Row(Glyph(route,selected?onTonal:sub,20),LabelOf("  "+T(titles[i]),14,selected?onTonal:sub,selected)),()=>Navigate(route),selected?tint:null);
+            btn.Height=56;btn.Margin=Pad(0,1);btn.HorizontalContentAlignment=HorizontalAlignment.Left;nav.Children.Add(btn);
         }
         var foot=Stack(Btn("使用指南",()=>Process.Start("https://github.com/Enoogo/EIME#readme"),0,"help"),LabelOf("     EIME  "+Version+"   ·   x64",11,sub));
-        var sidebar=new DockPanel{Background=Mix(surface,primary,.035),Width=205};
+        var sidebar=new DockPanel{Background=Mix(surface,primary,.035),Width=219};
         DockPanel.SetDock(foot,Dock.Bottom);foot.Margin=Pad(10,18);sidebar.Children.Add(foot);
-        nav.Margin=Pad(12,16);sidebar.Children.Add(nav);
+        nav.Margin=Pad(12,16);
+        sidebar.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         var layout=new DockPanel();DockPanel.SetDock(sidebar,Dock.Left);layout.Children.Add(sidebar);
-        shell.Margin=new Thickness(27,18,22,8);layout.Children.Add(shell);
+        shell.Margin=new Thickness(28,16,20,8);layout.Children.Add(shell);
         Action fit=()=>{
-            double factor=Math.Min(1,Math.Max(.70,ActualWidth/(english?1190:1080)));
+            double factor=Math.Min(1,Math.Max(.70,ActualWidth/(english?1240:1100)));
             if(Math.Abs(layout.LayoutTransform.Value.M11-factor)>.001)layout.LayoutTransform=new ScaleTransform(factor,factor);
         };
         layout.SizeChanged+=(s,e)=>{if(e.WidthChanged&&layout.IsLoaded)fit();};
@@ -277,6 +293,13 @@ sealed partial class Studio : Window {
             case "storage":DiskPage();break;
             case "stats":Charts();break;
         }
+    }
+    FrameworkElement BrandMark(){
+        var plate=new Border{Background=primary,CornerRadius=new CornerRadius(14),Width=44,Height=44,Margin=Pad(11,0)};
+        var icon=new Grid();
+        icon.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M31 12H21A10 10 0 1 0 21 32H31M11 22H24"),Stroke=onPrimary,StrokeThickness=3.9,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round});
+        icon.Children.Add(new System.Windows.Shapes.Ellipse{Fill=onPrimary,Width=5,Height=5,Margin=new Thickness(28,19,0,0),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top});
+        plate.Child=icon;return plate;
     }
     void ShowPage(UIElement content){
         shell.Children.Clear();shell.Children.Add(content);
@@ -308,31 +331,36 @@ sealed partial class Studio : Window {
         var metrics=new UIElement[3];
         for(int i=0;i<3;i++){
             var target=i==2?"dict":"stats";
-            numbers[i]=LabelOf("…",31,ink,true);
+            numbers[i]=LabelOf("…",34,ink,true);
             var stack=Stack(Row(Glyph(new[]{"edit","keyboard","dict"}[i],primary,17),LabelOf(T(new[]{"今日上屏","今日按键","我的词库"}[i]),14,sub)),
                 Row(numbers[i],LabelOf(T(new[]{"字","次","条"}[i]),13,sub)));
-            var b=Tap(stack,()=>Navigate(target),paper,20);b.Height=118;b.HorizontalContentAlignment=HorizontalAlignment.Left;
+            var b=Tap(stack,()=>Navigate(target),paper,20);b.Tag="card";b.Height=126;b.Margin=new Thickness(5,6,5,18);b.HorizontalContentAlignment=HorizontalAlignment.Left;
             metrics[i]=b;
         }
         Func<string,Button> tile=id=>{
             var b=Tap(Line(Row(Box(Glyph(id),soft,11),LabelOf(T(titles[Array.IndexOf(ids,id)]),16,ink,true)),Glyph("right",sub,13)),()=>Navigate(id),paper,17);
-            b.HorizontalContentAlignment=HorizontalAlignment.Stretch;return b;
+            b.Tag="card";b.Margin=new Thickness(5,8,5,16);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;return b;
         };
         var colors=Row();
         for(int i=0;i<accents.Length;i++){
             int index=i;
             var b=Tap(LabelOf(i==Mode("accent")?"✓":"",17,Brushes.White,true),()=>SetLook("accent",index),ColorOf(accents[i]),1);
-            b.Width=b.Height=34;b.ToolTip=T(new[]{"松绿","靛蓝","紫藤","玫瑰","琥珀","橄榄"}[i]);colors.Children.Add(b);
+            b.Width=b.Height=36;b.ToolTip=T(new[]{"松绿","靛蓝","紫藤","玫瑰","琥珀","橄榄"}[i]);colors.Children.Add(b);
         }
         var practice=Field("",double.NaN,true);practice.Height=84;
         var length=LabelOf("0",13,sub);practice.TextChanged+=(s,e)=>length.Text=new StringInfo(practice.Text).LengthInTextElements.ToString();
-        var content=Stack(Columns(metrics),LabelOf(T("常用功能"),19,ink,true),Columns(tile("options"),tile("backup")),
-            Box(Stack(Line(LabelOf(T("主题色"),16,ink,true),colors),
-                Line(LabelOf(T("外观")),Choices(new[]{"跟随系统","浅色","深色"},Mode("mode"),v=>SetLook("mode",v),195)),
-                Line(LabelOf(T("界面语言")),Choices(new[]{"跟随系统","English","简体中文"},Mode("language"),v=>SetLook("language",v),195)))),
+        var content=Stack(Columns(metrics),LabelOf(T("常用功能"),20,ink,true),Columns(tile("options"),tile("backup")),LabelOf(L("个性化","Personalization"),20,ink,true),
+            Box(Stack(Line(Row(Glyph("palette",primary,19),LabelOf(T("主题色"),15,ink,true)),colors),
+                Line(Row(Glyph("appearance",primary,19),LabelOf(T("外观"),15)),Choices(new[]{"跟随系统","浅色","深色"},Mode("mode"),v=>SetLook("mode",v),195)),
+                Line(Row(Glyph("language",primary,19),LabelOf(T("界面语言"),15)),Choices(new[]{"跟随系统","English","简体中文"},Mode("language"),v=>SetLook("language",v),195)))),
             Box(Fold("试打区",Stack(practice,Line(Row(length,Info(L("切换到 EIME 后试打。离开本页清空内容，学习和计数仍然生效。","Practice with EIME. Leaving clears this field. Learning and counters still apply."))),Btn("清空",()=>practice.Clear()))))));
+        if(RestartPending()){
+            var msg=LabelOf(L("新版已启用。请在方便时重启 Windows，完成旧输入组件清理。","Update installed. Restart Windows when convenient to remove the old input components."),14,ink,true);
+            msg.TextWrapping=TextWrapping.Wrap;
+            content.Children.Insert(0,Box(Line(msg,Glyph("refresh"),0),tint,12));
+        }
         ShowPage(Frame(Heading(L("管理输入方案、词库与本机统计。中文模式输入 ii 查看今日和累计统计，按 Esc 关闭。","Manage dictionaries, preferences and usage. Type ii in Chinese mode to see totals, Esc to close."),
-            running?LabelOf("●  "+T("服务运行中"),13,primary,true):(UIElement)Btn("启动输入服务",()=>Process.Start(Path.Combine(home,"EimeServer.exe")),1),
+            running?Box(LabelOf(" ●  "+T("服务运行中")+" ",13,onTonal,true),tint,6):(UIElement)Btn("启动输入服务",()=>Process.Start(Path.Combine(home,"EimeServer.exe")),1),
             Btn("刷新",()=>Navigate("home"),0,"refresh")),Scroll(content)));
         var vals=await Task.Run(()=>{
             var today=Today();

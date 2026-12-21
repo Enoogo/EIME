@@ -37,6 +37,9 @@ sealed partial class Studio {
         await Busy(()=>ReviewSetting(new Map{{"enabled",!Reviewing()}}));Navigate(pageId);
     }
     void DeleteBackup(string name){
+        using(StoreLock())DeleteSnapshot(name);
+    }
+    void DeleteSnapshot(string name){
         if(!History().Contains(name))throw new IOException(name);
         string dir=At("backups",name);
         if(Link(dir)||Directory.GetDirectories(dir).Length>0||Directory.GetFiles(dir).Any(f=>Link(f)||!Files.Contains(Path.GetFileName(f))))throw new IOException(dir);
@@ -47,13 +50,14 @@ sealed partial class Studio {
         Func<string,string,UIElement,UIElement> line=(name,help,actions)=>Line(Row(LabelOf(T(name),15),Info(help)),actions);
         var review=Reviewing();
         var legacy=Stack(line("导入 Rime-input-count",L("读取日汇总、分钟流水和月归档，旧文件保持原样。","Read daily totals, minutes and monthly archives without changing the originals."),Btn("选择目录",async()=>{await Busy(()=>ChooseLegacy());BackupPage();},1,"import")));
+        legacy.Children.Add(line(L("恢复旧明细","Recover legacy details"),L("从旧项目 ZIP 导入 keylog 和 keylog_ts。按日核对，只补齐缺少的日期，不覆盖已有明细。","Restore keylog and keylog_ts from a legacy ZIP. Only missing days are added."),Btn("导入 ZIP",ChooseDetails,1,"import")));
         if(Read(At("stats","legacy.path")).Trim()!="")legacy.Children.Add(Btn("解除关联",()=>{if(Ask(L("保留已导入的汇总并停止读取旧明细？","Keep imported totals and disconnect legacy details?"))){Atomic(At("stats","legacy.path"),"");BackupPage();}}));
         var rows=Stack();var history=History();
         foreach(var name in history){
             var stamp=DateTime.ParseExact(name,"yyyyMMdd-HHmmss-fff",Inv);
             rows.Children.Add(Line(LabelOf(stamp.ToString("yyyy-MM-dd    HH:mm:ss.fff",Inv)),Row(
                 Btn("恢复",async()=>{if(Ask(L("恢复所选配置？当前配置会先备份。","Restore this snapshot after backing up current settings?"))){await Busy(()=>Restore(name));BackupPage();}},0,"backup"),
-                Btn("删除",()=>{if(Ask(L("永久删除这份配置备份？","Permanently delete this snapshot?")+"\n"+name)){DeleteBackup(name);BackupPage();}},0,"del"))));
+                Btn("删除",()=>{if(Ask(L("永久删除这份配置备份？","Permanently delete this snapshot?")+"\n"+name,true)){DeleteBackup(name);BackupPage();}},0,"del"))));
         }
         var prefs=Row(Btn("导入",async()=>{
             var text=OpenText("EIME |*.json");if(text==null)return;

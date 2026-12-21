@@ -21,7 +21,9 @@ def desktop(preview=False):
     libs+=['System.Xaml.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','System.Xml.dll','Microsoft.CSharp.dll']
     for name in ('preferences.json','icons.json','en.json'):
         args.append('/resource:desktop/'+name+','+name)
-    run([CSC,'/nologo','/utf8output','/platform:x64','/optimize+','/codepage:65001','/win32manifest:desktop\\app.manifest',
+    # Prefer the smaller WOW64 UI heap. The engine and both TSF clients
+    # retain their required architecture and are invoked out of process.
+    run([CSC,'/nologo','/utf8output','/platform:anycpu32bitpreferred','/optimize+','/codepage:65001','/win32manifest:desktop\\app.manifest',
          '/win32icon:'+str(icon),*args,*['/r:'+str(p) for p in libs],'/r:System.Windows.Forms.dll',
          '/r:System.Drawing.dll','/r:System.Security.dll','/r:System.Web.Extensions.dll','/r:System.Core.dll','/r:System.dll',*files])
     for name in ('defaults','licenses'):
