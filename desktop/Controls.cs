@@ -102,12 +102,22 @@ sealed partial class Studio {
       <ControlTemplate.Triggers><Trigger Property='IsExpanded' Value='True'><Setter TargetName='items' Property='Visibility' Value='Visible'/></Trigger></ControlTemplate.Triggers>");
     static readonly ControlTemplate scrollTemplate=ReadTemplate(@"TargetType='ScrollBar'>
       <Grid Background='Transparent' MinHeight='8' MinWidth='8'>
+        <Border x:Name='rail' Background='{DynamicResource Inactive}' Height='4' CornerRadius='2' VerticalAlignment='Center' Visibility='Collapsed'/>
         <Track x:Name='PART_Track' IsDirectionReversed='True' Orientation='{TemplateBinding Orientation}' Focusable='False'>
           <Track.DecreaseRepeatButton><RepeatButton x:Name='back' Command='ScrollBar.PageUpCommand' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>
           <Track.Thumb><Thumb Cursor='Hand' x:Name='thumb' MinHeight='8' MinWidth='8'>
             <Thumb.Template><ControlTemplate TargetType='Thumb'>
-              <Border x:Name='bar' Margin='4' CornerRadius='8' Background='{DynamicResource Outline}' Opacity='.60'/>
+              <Border x:Name='bar' Width='6' HorizontalAlignment='Center' CornerRadius='3' Background='{DynamicResource Outline}' Opacity='.70'/>
               <ControlTemplate.Triggers>
+                <DataTrigger Binding='{Binding Orientation,RelativeSource={RelativeSource AncestorType=Track}}' Value='Horizontal'>
+                  <Setter TargetName='bar' Property='Width' Value='Auto'/>
+                  <Setter TargetName='bar' Property='Height' Value='8'/>
+                  <Setter TargetName='bar' Property='CornerRadius' Value='4'/>
+                  <Setter TargetName='bar' Property='VerticalAlignment' Value='Center'/>
+                  <Setter TargetName='bar' Property='HorizontalAlignment' Value='Stretch'/>
+                  <Setter TargetName='bar' Property='Background' Value='{DynamicResource Primary}'/>
+                  <Setter TargetName='bar' Property='Opacity' Value='.86'/>
+                </DataTrigger>
                 <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='bar' Property='Background' Value='{DynamicResource Primary}'/><Setter TargetName='bar' Property='Opacity' Value='1'/></Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate></Thumb.Template>
@@ -117,6 +127,7 @@ sealed partial class Studio {
       </Grid>
       <ControlTemplate.Triggers>
         <Trigger Property='Orientation' Value='Horizontal'>
+          <Setter TargetName='rail' Property='Visibility' Value='Visible'/>
           <Setter TargetName='PART_Track' Property='IsDirectionReversed' Value='False'/>
           <Setter TargetName='back' Property='Command' Value='ScrollBar.PageLeftCommand'/><Setter TargetName='forward' Property='Command' Value='ScrollBar.PageRightCommand'/>
         </Trigger>
@@ -135,17 +146,8 @@ sealed partial class Studio {
         <Trigger Property='IsSelected' Value='True'><Setter TargetName='state' Property='Background' Value='{DynamicResource Tonal}'/><Setter Property='Foreground' Value='{DynamicResource OnTonal}'/></Trigger>
       </ControlTemplate.Triggers>");
     static readonly ControlTemplate pillTemplate=ReadTemplate(@"TargetType='Button'>
-        <Grid>
-          <Border x:Name='body' Background='{TemplateBinding Background}' CornerRadius='28'/>
-          <Border x:Name='layer' Background='{TemplateBinding Foreground}' CornerRadius='28' Opacity='0'/>
-          <Border x:Name='focus' CornerRadius='28' Margin='-2' BorderThickness='2'/>
-          <ContentPresenter Margin='{TemplateBinding Padding}' VerticalAlignment='Center' HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}'/>
-        </Grid>
+        <ContentPresenter Margin='{TemplateBinding Padding}' VerticalAlignment='Center' HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}'/>
         <ControlTemplate.Triggers>
-          <Trigger Property='Tag' Value='card'><Setter TargetName='body' Property='CornerRadius' Value='16'/><Setter TargetName='layer' Property='CornerRadius' Value='16'/><Setter TargetName='focus' Property='CornerRadius' Value='16'/></Trigger>
-          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='layer' Property='Opacity' Value='.08'/></Trigger>
-          <Trigger Property='IsPressed' Value='True'><Setter TargetName='layer' Property='Opacity' Value='.12'/></Trigger>
-          <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='focus' Property='BorderBrush' Value='{DynamicResource Primary}'/></Trigger>
           <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.42'/></Trigger>
         </ControlTemplate.Triggers>");
     static Style Templated(Type type,ControlTemplate template){
@@ -155,6 +157,7 @@ sealed partial class Studio {
     }
     void SetupControls(){
         var scroll=Templated(typeof(ScrollBar),scrollTemplate);
+        scroll.Setters.Add(new EventSetter(FrameworkElement.LoadedEvent,new RoutedEventHandler(SizeTrack)));
         var h=new Trigger{Property=ScrollBar.OrientationProperty,Value=Orientation.Horizontal};
         h.Setters.Add(new Setter(HeightProperty,12.0));h.Setters.Add(new Setter(WidthProperty,double.NaN));scroll.Triggers.Add(h);
         var v=new Trigger{Property=ScrollBar.OrientationProperty,Value=Orientation.Vertical};

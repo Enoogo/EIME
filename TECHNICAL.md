@@ -198,6 +198,12 @@ Chart.cs 按分钟或日期生成非空分组。需保留零值时，由索引�
 
 桌面交互参考 AndroidX 的 [Material 3 导航抽屉](https://android.googlesource.com/platform/frameworks/support.git/%2B/HEAD/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/NavigationDrawerTokens.kt) 与 [开关尺寸和颜色角色](https://android.googlesource.com/platform/frameworks/support.git/%2B/HEAD/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/SwitchTokens.kt)。存储页使用一根按字节占比分段的横条，保持所有分类的分母相同。
 
+### 5.6　几何与按键展示
+
+`Shapes.cs` 使用实际宽高的较小值的一半作为圆形和胶囊按钮的统一半径。卡片使用独立的圆角。日期按钮固定为 40 × 40 个逻辑像素。存储色段的最小宽度等于轨道高度，百分比按原始字节计算。滚动条的绘制区域只在横截面留白。绑定到 Track 的视口值保证了水平滑块的最小可拖动宽度，同时保留 ScrollBar 原有的数据范围、步进和端点。
+
+`render_keys` 缺省为 true，只作用于明细窗口。原始显示使用四位时间，拼音直接连接空格或数字选词键。旧记录的前后空格原样保留。`KeyStrip.cs` 仅绘制可见行内的数字、标点与功能键。跨日查询只索引已导入旧记录的时间槽，按需读取并缓存相邻两天。毫秒时间戳在内存中使用分钟内的无符号 16 位偏移，仅为可见行生成文本。快照、原始文件和统计口径均沿用旧版。
+
 ## 6　扩展方式
 
 推荐先在测试用户目录尝试并保留备份。已有可视化字段按界面设置生成。追加补丁以同名键覆盖对应字段。下面给出 JSON 的对象结构，正文用中文引号描述键名。实际机器文件应使用标准 JSON 语法。
@@ -264,7 +270,7 @@ NSIS 的普通用户阶段在请求机器级注册前运行临时 `PrepareUpgrad
 
 600 次基准在预热后重复 `nihao` 加空格。测量区间包含客户端请求、IPC、引擎、计数和读取回应。它不包含物理输入设备、目标编辑器布局、显示器刷新或首次冷启动。第一次部署的词典编译时间应独立测量。内存数字应同时说明工作集、私有字节和是否打开设置窗口，不能把操作系统共享文件映射都当成每个客户端独占。
 
-GitHub Actions 的工作流只在维护者显式触发时运行，下载指定安装程序，先核对 SHA-256，再在临时 Windows 主机检查安装、两种 COM 注册、简体中文配置、实际服务、重新部署与卸载。1.3.1 的测试矩阵覆盖默认全新安装、中文和空格目录安装及重装、原地升级和换目录升级。服务器环境不能覆盖所有桌面应用。仍需在交互版 Windows 10/11 的记事本、浏览器、Office、终端、混合 DPI、多显示器和休眠恢复场景分别验收。
+GitHub Actions 的工作流只在维护者显式触发时运行，下载指定安装程序，先核对 SHA-256，再在临时 Windows 主机检查安装、两种 COM 注册、简体中文配置、实际服务、重新部署与卸载。1.3.2 的测试矩阵覆盖默认全新安装、中文和空格目录安装及重装、原地升级和换目录升级。服务器环境不能覆盖所有桌面应用。仍需在交互版 Windows 10/11 的记事本、浏览器、Office、终端、混合 DPI、多显示器和休眠恢复场景分别验收。
 
 ## 9　已知边界
 

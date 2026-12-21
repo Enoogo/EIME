@@ -23,13 +23,13 @@ sealed partial class Studio {
         for(int i=0;i<300;i++){if(ready())return;await Task.Delay(60);}
         throw new TimeoutException("UI load");
     }
-    async Task Shot(string name,Window owner=null){
+    async Task Shot(string name,Window owner=null,FrameworkElement element=null){
         var win=owner??this;
         if(owner!=null&&!win.IsVisible){
             win.Opacity=0;win.ShowActivated=false;win.Show();
         }
         await Task.Delay(250);
-        var root=(FrameworkElement)win.Content;
+        var root=element??(FrameworkElement)win.Content;
         win.UpdateLayout();
         var target=new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth),(int)Math.Ceiling(root.ActualHeight),96,96,PixelFormats.Pbgra32);
         var layer=new DrawingVisual();
@@ -51,10 +51,46 @@ sealed partial class Studio {
             foreach(var descendant in All<T>(child))yield return descendant;
         }
     }
+    void CheckShapes(){
+        var dates=CalendarCard(Field("2026-02-16"),()=>{});
+        dates.Measure(new Size(460,620));dates.Arrange(new Rect(dates.DesiredSize));
+        var days=All<ShapeButton>(dates).Where(b=>b.Content is TextBlock).ToArray();
+        Require(days.Length==28&&days.All(b=>b.ActualHeight==40&&b.ActualWidth==40&&b.ShapeRadius==20),
+            "Calendar selected, hover and normal states use circles");
+        var cats=new[]{"All","A","B","C","D","Programs"};
+        var buckets=new List<Bucket>{new Bucket{group="A",size=100000000},new Bucket{group="B",size=1},
+            new Bucket{group="C",size=2},new Bucket{group="D",size=0}};
+        var metric=(StackPanel)MetricsBar(buckets,cats,b=>b.size,0,i=>{});
+        var track=(Grid)metric.Children[1];
+        foreach(int width in new[]{420,760,1200}){
+            metric.Measure(new Size(width,400));metric.Arrange(new Rect(0,0,width,300));
+            Require(track.Children.Count==3&&track.Children.Cast<Border>().All(x=>x.ActualWidth>=x.ActualHeight&&
+                x.CornerRadius.TopLeft==x.ActualHeight/2)&&((Border)track.Children[2]).ActualWidth==StorageDiameter,
+                "Nonzero storage segments never narrower than diameter at "+width);
+        }
+        Require(Share(1,100000000)=="<0.1%"&&Share(0,100000000)=="0%","Storage labels keep the unrounded denominator");
+    }
     async Task CheckInteraction(){
+        CheckShapes();
         Require(Mode("accent")==5,"Olive default");
         appearance["accent"]=0;Require(Mode("accent")==0,"Keep explicit accent");
         appearance.Clear();
+        ReadChartOptions("view: day\n");
+        Require(Flag("render_keys"),"Default rendering on upgrade");
+        ReadChartOptions(Setting("view: day\n","render_keys",false));
+        Require(!Flag("render_keys")&&KeysStyle==DetailStyle.Raw,"Raw display setting survives a reload");
+        int consumed;
+        Require(KeyStrip.KeyLabel(" ",0,false,out consumed)=="空格"&&consumed==1&&
+                KeyStrip.KeyLabel("ENTERBACK",0,false,out consumed)=="回车"&&consumed==5&&
+                KeyStrip.KeyLabel("BACK",0,false,out consumed)=="退格"&&consumed==4&&
+                KeyStrip.KeyLabel("CR",0,true,out consumed)=="Enter"&&
+                KeyStrip.KeyLabel("1",0,false,out consumed)=="1"&&consumed==1&&
+                KeyStrip.KeyLabel(".",0,false,out consumed)=="."&&
+                KeyStrip.KeyLabel("F24",0,false,out consumed)=="F24","Space, Enter, older tokens, digits, punctuation and function keys");
+        foreach(char digit in "0123456789"){
+            string line="z"+digit+"p";
+            Require(KeyStrip.KeyLabel(line,1,false,out consumed)==digit.ToString()&&consumed==1,"Independent digit keycap "+digit);
+        }
         var p=Preferences();
         p["pageSize"]=7;p["horizontal"]=true;p["right"]="commit_code";p["theme"]="azure";p["digit"]=true;
         p["n_l_bufen"]=true;p["margin_x"]=21;p["extra"]="{\"weasel\":{\"style/layout/margin_y\":17}}";
@@ -93,12 +129,16 @@ sealed partial class Studio {
         Require(!Utf.GetString(File.ReadAllBytes(protectedFile)).Contains("sample-A"),"Old text is protected");
         var request=new Map{{"d1","20241201"},{"d2","20241201"},{"m1",612},{"m2",612},{"action","keys"}};
         var detail=Detail(request);
-        Require(detail.Rows.Count==1&&detail.Rows[0].Time=="10:12"&&detail.Rows[0].Body=="sample-A   sample-B","One row per minute");
+        Require(detail.Rows.Count==1&&detail.Rows[0].Time=="10:12"&&detail.Rows[0].Body==" sample-A sample-B","One row per minute");
+        var span=new Map(request);span["d1"]="20241130";
+        Require(Detail(span).Rows.Single().Raw=="1012 sample-A sample-B","Raw multi-day detail keeps literal leading and interior spaces");
         request["action"]="times";
         Require(Detail(request).Rows.Single().Body=="10:12:00.123   10:12:00.451","Grouped millisecond precision");
         var today=stats.minutes.Last().Time;
         var sample=await ReadDetail(new Bin{start=today,end=today},true,"keys");
         Require(sample.Rows.Count==1&&sample.Rows[0].Body.Contains("nihao")&&sample.Rows[0].Body.Contains("shurufa")&&sample.Rows[0].Body.Contains("jintian"),"Native selections grouped per minute");
+        string raw=sample.Rows[0].Raw;
+        Require(raw.StartsWith(today.ToString("HHmm",Inv)+"nihao shurufa1jintian ")&&raw.EndsWith(" ")&&!raw.Contains("["),"Native minute: literal spaces and digits, no delimiters");
         Require(ReadStats().minutes.Count==stats.minutes.Count,"No duplicate counts from restored history");
         bool blocked=false;
         using(var busy=new FileStream(At(".write.lock"),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)){
@@ -119,7 +159,7 @@ sealed partial class Studio {
         var restore=await Task.Run(()=>Transfer(archive,true));
         Require(originals.All(x=>HashFile(x.Key)==x.Value)&&File.Exists(restore)&&!File.Exists(At("stats","new.counts")),"Byte-identical full restore with learned data and relocated history");
         request["action"]="keys";
-        Require(Detail(request).Rows.Single().Body=="sample-A   sample-B","Legacy records survived ZIP round trip");
+        Require(Detail(request).Rows.Single().Body==" sample-A sample-B","Legacy records survived ZIP round trip");
         bool rejected=false;
         try{ResolveArchiveName("profile/../escape",Roots());}catch(InvalidDataException){rejected=true;}
         Require(rejected,"Traversal rejected");
@@ -136,6 +176,32 @@ sealed partial class Studio {
         Require(All<ListView>(shell).First().Items.Count>30,"Continuous dictionary");
         Navigate("stats");await AwaitReady(()=>trend!=null);UpdateLayout();
         Require(trend.series.Count==60,"Day view");
+        chartOptions["view"]="minute";chartOptions["unlimited"]="true";
+        chartOptions["minute_words"]="-1";chartOptions["minute_width"]="1";
+        DrawCharts();await Task.Delay(120);UpdateLayout();
+        var buttons=All<ShapeButton>(shell).Where(btn=>!Equals(btn.Tag,"card")&&btn.IsVisible&&btn.ActualWidth>0).ToArray();
+        Require(buttons.Length>=6&&buttons.All(btn=>Math.Abs(btn.ShapeRadius*2-Math.Min(btn.ActualWidth,btn.ActualHeight))<.001),
+            "Round plot, date and chart settings buttons");
+        var bar=trend.slider;
+        var track=(Track)bar.Template.FindName("PART_Track",bar);
+        Require(bar.Maximum>80000&&track.Thumb.ActualWidth>=39&&track.Thumb.ActualHeight>=20,"Usable thumb over 86,400 minutes");
+        bar.Value=0;UpdateLayout();
+        Require(trend.offset==0&&track.Thumb.TranslatePoint(new Point(),track).X<1,"Slider reaches first minute");
+        bar.Value=bar.Maximum;UpdateLayout();
+        Require(trend.offset+trend.Span==trend.series.Count&&
+            Math.Abs(track.Thumb.TranslatePoint(new Point(),track).X+track.Thumb.ActualWidth-track.ActualWidth)<1,"Slider reaches last minute");
+        var cfg=ChartDialog();cfg.Opacity=0;cfg.ShowActivated=false;cfg.Show();cfg.UpdateLayout();
+        var opt=All<CheckBox>(cfg).Single(box=>box.Content.ToString()==L("渲染按键明细","Render key details"));
+        Require(opt.IsChecked==true,"Render keys toggle defaults on");
+        opt.IsChecked=false;opt.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        var apply=All<ShapeButton>(cfg).Single(btn=>All<TextBlock>(btn).Any(t=>t.Text==T("保存设置")));
+        apply.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        await AwaitReady(()=>!changing&&!cfg.IsVisible);
+        ReadChartOptions(Read(At("settings.yaml")));
+        Require(!Flag("render_keys")&&KeysStyle==DetailStyle.Raw&&Read(At("settings.yaml")).Contains("keylog_timestamp: true"),
+            "Raw setting persisted without changing timestamp policy");
+        var reread=await ReadDetail(new Bin{start=today,end=today},true,"keys");
+        Require(reread.Rows.Single().Raw==raw,"Reread preserves original native minute");
     }
     async Task Preview(string[] args){
         try{
@@ -166,6 +232,9 @@ sealed partial class Studio {
             }
             All<Expander>(shell).First().IsExpanded=true;await Shot("storage-files");
             Navigate("stats");await AwaitReady(()=>trend!=null);await Shot("stats");
+            var cal=CalendarCard(Field(until.ToString("yyyy-MM-dd",Inv)),()=>{});
+            cal.Measure(new Size(420,600));cal.Arrange(new Rect(cal.DesiredSize));cal.UpdateLayout();
+            await Shot("calendar",null,cal);
             chartOptions["view"]="minute";chartOptions["minute_width"]="3";chartOptions["average"]="true";DrawCharts();await Task.Delay(160);UpdateLayout();
             int boundary=Enumerable.Range(1,trend.series.Count-1).Last(i=>trend.series[i].start.Date!=trend.series[i-1].start.Date);
             trend.slider.Value=Math.Max(0,boundary-trend.Span/2);await Shot("minute");
@@ -173,7 +242,16 @@ sealed partial class Studio {
             int point=Enumerable.Range(trend.offset,Math.Min(trend.Span,trend.series.Count-trend.offset))
                 .OrderByDescending(i=>trend.series[i].words).First();
             trend.hover=point;trend.InvalidateVisual();await Shot("hover");
-            SelectPoint(trend.series[trend.hover],true,false);var detail=detailWindow;await Shot("point",detail);
+            var example=trend.series[trend.hover];
+            var sampleFile=At("stats","legacy-details",LegacyName(example.start.ToString("yyyyMMdd",Inv),false));
+            Directory.CreateDirectory(Path.GetDirectoryName(sampleFile));
+            File.WriteAllBytes(sampleFile,EncodeLegacy(Utf.GetBytes(example.start.ToString("HHmm",Inv)+"nihao ,shi2.ENTER\n"),false));
+            SelectPoint(example,true,false);var detail=detailWindow;
+            await AwaitReady(()=>openRecords.Items.Count>0);
+            await Shot("point",detail);
+            openRecords.ItemTemplate=RowTemplate(DetailStyle.Raw);
+            await Shot("point-raw",detail);
+            openRecords.ItemTemplate=RowTemplate(DetailStyle.Keys);
             All<Expander>(detail).First().IsExpanded=true;await Shot("timing",detail);detail.Close();
             var cfg=ChartDialog();await Shot("chart-settings",cfg);cfg.Close();
             trend.hover=-1;trend.InvalidateVisual();chartScroll.ScrollToVerticalOffset(680);await Shot("histogram");

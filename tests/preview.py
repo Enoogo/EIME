@@ -19,7 +19,7 @@ def prepare():
     cache.mkdir(exist_ok=True)
     (cache/'example.cache').write_bytes(bytes(384*1024))
     (profile/'sync').mkdir(exist_ok=True)
-    (profile/'sync/example.txt').write_bytes(bytes(1012*1024))
+    (profile/'sync/example.txt').write_bytes(bytes(128))
     rng=random.Random(131)
     today=datetime.date.today()
     counts=[]; times=[]
@@ -63,7 +63,7 @@ if __name__=='__main__':
     assert res.returncode==0
     for name in ('overview','dictionary','editor','options','expert','backup','storage',
                  'storage-files','stats','minute','histogram','rhythm','details',
-                 'chart-settings','hover','point','timing','appearance','legacy'):
+                 'chart-settings','hover','point','timing','appearance','legacy','calendar','point-raw'):
         image=ROOT/'Pictures'/(name+'.png')
         assert image.stat().st_mtime>=begin and image.stat().st_size>1024,name
     sys.exit(res.returncode)

@@ -162,7 +162,8 @@ Section "EIME"
     ${If} $2 == 0
       MessageBox MB_ICONEXCLAMATION "系统暂未添加 EIME。请在语言设置的中文（简体，中国）键盘列表中选择 EIME。" /SD IDOK
     ${EndIf}
-    Exec '"${BIN}\EimeServer.exe"'
+    ; A still-loaded TSF client may have relaunched an older service during deployment.
+    Exec '"${BIN}\EimeServer.exe" /restart'
     ReadRegDWORD $8 HKLM "${ARP}" "CleanupPending"
     ${If} $8 == 1
       DetailPrint "旧输入组件仍被占用。下次重启 Windows 时会自动清理。"

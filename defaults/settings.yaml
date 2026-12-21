@@ -1,4 +1,5 @@
 keylog_timestamp: true
+render_keys: true
 view: day
 unlimited: false
 day_width: 1

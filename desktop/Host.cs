@@ -202,7 +202,7 @@ sealed partial class Studio : Window {
             StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,Stretch=Stretch.Uniform,Width=size,Height=size,Margin=Pad(5,0)};
     }
     Button Tap(UIElement child,Action action,Brush bg=null,double pad=12){
-        var b=new Button{Template=pillTemplate,Background=bg??Brushes.Transparent,Foreground=primary,Content=child,
+        var b=new ShapeButton{Template=pillTemplate,FocusVisualStyle=null,Background=bg??Brushes.Transparent,Foreground=primary,Content=child,
             Cursor=Cursors.Hand,Padding=Pad(pad,Math.Min(9,pad)),Margin=Pad(3,3)};
         b.Click+=(s,e)=>action();return b;
     }
@@ -211,8 +211,16 @@ sealed partial class Studio : Window {
         var b=Tap(Row(icon==null?null:Glyph(icon,color,16),title==""?null:LabelOf(T(title),14,color,true)),action,
             kind==2?primary:kind==1?tint:Brushes.Transparent,title==""?5:12);
         b.Foreground=color;
-        b.MinWidth=title==""?36:48;b.MinHeight=title==""?36:40;
-        if(title=="")b.Padding=new Thickness(2);
+        b.VerticalAlignment=VerticalAlignment.Center;
+        b.Height=40;
+        if(title==""){
+            b.Width=b.Height;
+            b.HorizontalAlignment=HorizontalAlignment.Center;
+            b.Padding=new Thickness(2);
+        }else{
+            b.MinWidth=48;
+            b.Padding=Pad(14,0);
+        }
         return b;
     }
     Button Info(string message){
@@ -305,7 +313,8 @@ sealed partial class Studio : Window {
         shell.Children.Clear();shell.Children.Add(content);
 #if !PREVIEW
         if(SystemParameters.ClientAreaAnimation){
-            shell.BeginAnimation(OpacityProperty,new DoubleAnimation(.5,1,TimeSpan.FromMilliseconds(155)));
+            // Keep the slide, but avoid an off-screen full-page opacity bitmap
+            // for every transition on software rendering and high-DPI displays.
             var shift=new TranslateTransform();shell.RenderTransform=shift;
             shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(8,0,TimeSpan.FromMilliseconds(185)){EasingFunction=new QuadraticEase()});
         }

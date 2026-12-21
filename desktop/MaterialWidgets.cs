@@ -18,8 +18,9 @@ using Microsoft.Win32;
 namespace Eime {
 using Map=Dictionary<string,object>;
 sealed partial class Studio {
-    // The single track partitions personal storage. Zero-sized groups
-    // consume no space. Segment proportions use unrounded byte counts.
+    // Grid distributes the space left over after enforcing a full diameter
+    // for each nonempty category. Labels always report the actual bytes.
+    const double StorageDiameter=14;
     static string Share(long amount,long total){
         if(total<=0||amount<=0)return "0%";
         if(amount==total)return "100%";
@@ -38,7 +39,7 @@ sealed partial class Studio {
         var caption=LabelOf(L("个人数据占比","Personal storage breakdown"),14,sub,true);
         caption.Margin=new Thickness(3,16,3,5);
         stack.Children.Add(caption);
-        var track=new Grid{Height=14,Margin=new Thickness(4,7,4,8)};
+        var track=new Grid{Height=StorageDiameter,Margin=new Thickness(4,7,4,8)};
         var legend=new UniformGrid{Rows=1};
         long total=groups.Where(b=>b.group!=categories[5]).Sum(size);
         for(int i=1;i<5;i++){
@@ -48,8 +49,8 @@ sealed partial class Studio {
             string name=T(categories[i]),value=SizeText(amount),share=Share(amount,total);
             if(amount>0){
                 if(track.ColumnDefinitions.Count>0)track.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(4)});
-                track.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(amount,GridUnitType.Star),MinWidth=1});
-                var segment=new Border{Background=color,CornerRadius=new CornerRadius(7),Cursor=Cursors.Hand,
+                track.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(amount,GridUnitType.Star),MinWidth=StorageDiameter});
+                var segment=new Border{Background=color,CornerRadius=new CornerRadius(StorageDiameter/2),MinWidth=StorageDiameter,Cursor=Cursors.Hand,
                     ToolTip=name+"    "+value+"    "+share,Opacity=selected==0||selected==i||selected==5?1:.45};
                 segment.MouseLeftButtonUp+=(s,e)=>select(index);
                 Grid.SetColumn(segment,track.ColumnDefinitions.Count-1);track.Children.Add(segment);
@@ -60,7 +61,7 @@ sealed partial class Studio {
             button.Tag="card";button.HorizontalContentAlignment=HorizontalAlignment.Left;
             legend.Children.Add(button);
         }
-        if(total==0)track.Children.Add(new Border{CornerRadius=new CornerRadius(7),Background=soft});
+        if(total==0)track.Children.Add(new Border{CornerRadius=new CornerRadius(StorageDiameter/2),Background=soft});
         stack.Children.Add(track);stack.Children.Add(legend);
         return stack;
     }
@@ -76,13 +77,17 @@ sealed partial class Studio {
         return Row(field,icon);
     }
     void CalendarPopup(TextBox field){
+        var popup=new Popup{PlacementTarget=field,Placement=PlacementMode.Bottom,AllowsTransparency=true,PopupAnimation=PopupAnimation.Fade,StaysOpen=false};
+        popup.Child=CalendarCard(field,()=>popup.IsOpen=false);
+        popup.IsOpen=true;
+    }
+    Border CalendarCard(TextBox field,Action close){
         var selected=ReadDay(field)??StatisticalNow().Date;
         if(selected.Year<1900||selected.Year>2999)selected=StatisticalNow().Date;
         DateTime cursor=new DateTime(selected.Year,selected.Month,1);
         var panel=Stack();
         var card=Box(panel,paper,18);card.CornerRadius=new CornerRadius(24);
         card.BorderBrush=edge;card.BorderThickness=new Thickness(1);
-        var popup=new Popup{PlacementTarget=field,Placement=PlacementMode.Bottom,AllowsTransparency=true,PopupAnimation=PopupAnimation.Fade,StaysOpen=false,Child=card};
         Action render=null;
         render=()=>{
             panel.Children.Clear();
@@ -100,14 +105,18 @@ sealed partial class Studio {
             for(int n=1;n<=DateTime.DaysInMonth(cursor.Year,cursor.Month);n++){
                 var date=cursor.AddDays(n-1);bool current=date==selected;
                 var day=Tap(LabelOf(n.ToString(),14,current?onPrimary:date==today?primary:ink,date==today||current),
-                    ()=>{field.Text=date.ToString("yyyy-MM-dd",Inv);popup.IsOpen=false;field.Focus();},
+                    ()=>{field.Text=date.ToString("yyyy-MM-dd",Inv);close();field.Focus();},
                     current?primary:date==today?tint:null,0);
-                day.Width=day.Height=38;grid.Children.Add(day);
+                day.Width=day.Height=40;
+                day.HorizontalAlignment=HorizontalAlignment.Center;
+                day.VerticalAlignment=VerticalAlignment.Center;
+                day.Margin=new Thickness(2);
+                grid.Children.Add(day);
             }
             panel.Children.Add(grid);
-            panel.Children.Add(Line(new Border(),Row(Btn(L("今天","Today"),()=>{field.Text=today.ToString("yyyy-MM-dd",Inv);popup.IsOpen=false;}),Btn("取消",()=>popup.IsOpen=false))));
+            panel.Children.Add(Line(new Border(),Row(Btn(L("今天","Today"),()=>{field.Text=today.ToString("yyyy-MM-dd",Inv);close();}),Btn("取消",close))));
         };
-        render();popup.IsOpen=true;
+        render();return card;
     }
 }
 }

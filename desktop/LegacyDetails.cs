@@ -51,6 +51,36 @@ sealed partial class Studio {
         using(var input=new MemoryStream(data))
         using(var gz=new GZipStream(input,CompressionMode.Decompress))return ReadBounded(gz,DayLimit);
     }
+    // Avoid a copy of the entire decompressed day when building a window.
+    static IEnumerable<string> ImportedKeys(string path){
+        if(Link(path)||new FileInfo(path).Length>DayLimit*2)throw new InvalidDataException();
+        byte[] packed=ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser);
+        try{
+            using(var input=new MemoryStream(packed))
+            using(var gz=new GZipStream(input,CompressionMode.Decompress))
+            using(var reader=new StreamReader(gz,new UTF8Encoding(false,true))){
+                int size=0;
+                string line;
+                while((line=reader.ReadLine())!=null){
+                    if((size+=line.Length)>DayLimit)throw new InvalidDataException();
+                    yield return line;
+                }
+            }
+        }finally{Array.Clear(packed,0,packed.Length);}
+    }
+    static IEnumerable<string> TimestampLines(string path){
+        if(Link(path)||new FileInfo(path).Length>DayLimit*2)throw new InvalidDataException();
+        using(var stream=File.OpenRead(path))
+        using(var gz=new GZipStream(stream,CompressionMode.Decompress))
+        using(var reader=new StreamReader(gz,new UTF8Encoding(false,true))){
+            int size=0;
+            string line;
+            while((line=reader.ReadLine())!=null){
+                if((size+=line.Length)>DayLimit)throw new InvalidDataException();
+                yield return line;
+            }
+        }
+    }
     static IEnumerable<string> LegacyLines(byte[] bytes){
         using(var input=new MemoryStream(bytes))
         using(var reader=new StreamReader(input,new UTF8Encoding(false,true))){

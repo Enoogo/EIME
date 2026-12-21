@@ -132,7 +132,7 @@ sealed partial class Studio {
                     foreach(var b in bins.visible)bars[j][Math.Max(0,b.Value(j))/binSize]++;
                 }
             }else{
-                slider=new ScrollBar{Template=scrollTemplate,Orientation=Orientation.Horizontal,Height=16,SmallChange=1,Margin=Pad(45,4)};
+                slider=new ScrollBar{Template=scrollTemplate,Orientation=Orientation.Horizontal,Height=24,SmallChange=1,Margin=Pad(45,0)};
                 SizeChanged+=(s,e)=>{
                     bool last=slider.Value==slider.Maximum;
                     slider.Maximum=Math.Max(0,series.Count-Span);slider.ViewportSize=Span;slider.LargeChange=Span;
@@ -229,8 +229,11 @@ sealed partial class Studio {
                 for(int i=0;i<Items;i++){
                     double x=53+(i+.5)*step;
                     if(hist){
-                        double length=h*.5*bars[j][i]/top;
-                        dc.DrawRoundedRectangle(color,null,new Rect(x-.42*step,mid-(j==0?length:0),step*.84,length),3,3);
+                        if(bars[j][i]==0)continue;
+                        double thickness=Math.Min(9,step*.8);
+                        double length=Math.Max(thickness,h*.5*bars[j][i]/top);
+                        double radius=RoundEnd(thickness,length);
+                        dc.DrawRoundedRectangle(color,null,new Rect(x-thickness/2,mid-(j==0?length:0),thickness,length),radius,radius);
                     }else{
                         var b=series[offset+i];var pt=new Point(x,y+h-h*b.Value(j)/top);
                         if(prev.HasValue)dc.DrawLine(pen,prev.Value,pt);
@@ -271,7 +274,7 @@ sealed partial class Studio {
     }
     bool Flag(string key){return ChartValue(key)=="true";}
     void ReadChartOptions(string source){
-        chartOptions=new Dictionary<string,string>();
+        chartOptions=new Dictionary<string,string>{{"render_keys","true"}};
         foreach(Match m in Regex.Matches(source,@"(?m)^(\w+):\s*([^\s#]+)"))chartOptions[m.Groups[1].Value]=m.Groups[2].Value;
     }
     static DateTime Day(string key){return ParseDate(key.Substring(0,8));}

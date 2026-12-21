@@ -124,21 +124,34 @@ sealed partial class Studio {
             {"m1",minute?b.start.Hour*60+b.start.Minute:0},{"m2",minute?b.end.Hour*60+b.end.Minute:1439},{"action",action}};
         return await Task.Run(()=>Detail(p));
     }
-    static readonly DataTemplate detailTemplate=(DataTemplate)System.Windows.Markup.XamlReader.Parse(
-        @"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>
-        <StackPanel Margin='8,5'>
-          <TextBlock Text='{Binding Day}' FontSize='13' FontWeight='SemiBold' Foreground='{DynamicResource Primary}' Margin='0,3,0,10'>
-           <TextBlock.Style><Style TargetType='TextBlock'><Style.Triggers><DataTrigger Binding='{Binding Day}' Value=''><Setter Property='Visibility' Value='Collapsed'/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-          </TextBlock>
-          <DockPanel>
-            <Border Background='{DynamicResource Tonal}' VerticalAlignment='Top' Padding='9,3' CornerRadius='8' Margin='0,0,12,0'>
-              <TextBlock Text='{Binding Time}' Foreground='{DynamicResource OnTonal}' FontWeight='SemiBold' FontSize='13'/>
-            </Border>
-            <TextBlock Text='{Binding Body}' TextWrapping='Wrap' LineHeight='26' FontSize='14'/>
-          </DockPanel>
-        </StackPanel></DataTemplate>");
-    ListBox Timeline(double height){
-        var list=new ListBox{ItemTemplate=detailTemplate,Height=height,Background=paper,Foreground=ink,BorderThickness=new Thickness(0)};
+    enum DetailStyle { Keys, Raw, Times }
+    static readonly Dictionary<DetailStyle,DataTemplate> rowTemplates=new Dictionary<DetailStyle,DataTemplate>();
+    static DataTemplate RowTemplate(DetailStyle style){
+        DataTemplate template;
+        if(rowTemplates.TryGetValue(style,out template))return template;
+        string body=style==DetailStyle.Keys?
+            @"<ui:KeyStrip AutomationProperties.Name='{Binding Body}'/>":
+            @"<TextBlock Text='{Binding Body}' TextWrapping='Wrap' LineHeight='26' FontSize='14'/>";
+        string content=style==DetailStyle.Raw?
+            @"<TextBlock Text='{Binding Raw}' TextWrapping='Wrap' xml:space='preserve' FontFamily='Consolas, Microsoft YaHei UI' FontSize='15' LineHeight='23'/>":
+            @"<DockPanel>
+                <Border Background='{DynamicResource Tonal}' VerticalAlignment='Top' Padding='9,3' CornerRadius='8' Margin='0,0,12,0'>
+                  <TextBlock Text='{Binding Time}' Foreground='{DynamicResource OnTonal}' FontWeight='SemiBold' FontSize='13'/>
+                </Border>"+body+"</DockPanel>";
+        string markup=@"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+          xmlns:ui='clr-namespace:Eime;assembly="+typeof(Studio).Assembly.GetName().Name+@"'>
+          <StackPanel Margin='8,4'>
+            <TextBlock Text='{Binding Day}' FontSize='13' FontWeight='SemiBold' Foreground='{DynamicResource Primary}' Margin='0,3,0,9'>
+              <TextBlock.Style><Style TargetType='TextBlock'><Style.Triggers><DataTrigger Binding='{Binding Day}' Value=''><Setter Property='Visibility' Value='Collapsed'/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            </TextBlock>"+content+"</StackPanel></DataTemplate>";
+        template=(DataTemplate)System.Windows.Markup.XamlReader.Parse(markup);
+        rowTemplates[style]=template;
+        return template;
+    }
+    ListBox openRecords;
+    DetailStyle KeysStyle{get{return Flag("render_keys")?DetailStyle.Keys:DetailStyle.Raw;}}
+    ListBox Timeline(double height,DetailStyle styleId){
+        var list=new ListBox{ItemTemplate=RowTemplate(styleId),Height=height,Background=paper,Foreground=ink,BorderThickness=new Thickness(0)};
         var style=new Style(typeof(ListBoxItem));
         style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Stretch));
         list.ItemContainerStyle=style;
@@ -156,12 +169,16 @@ sealed partial class Studio {
     async void SelectPoint(Bin b,bool minute,bool open){
         if(open){await ReadDetail(b,minute,"open");return;}
         if(detailWindow!=null)detailWindow.Close();
-        var records=Timeline(215);var times=Timeline(185);
+        var records=Timeline(215,KeysStyle);var times=Timeline(185,DetailStyle.Times);
+        openRecords=records;
         var fold=Fold("毫秒时间戳",times);
         bool loading=false;
         fold.Expanded+=async(s,e)=>{
             if(loading)return;loading=true;
-            try{FillTimeline(times,await ReadDetail(b,minute,"times"));}
+            try{
+                var data=await ReadDetail(b,minute,"times");
+                if(openRecords==records)FillTimeline(times,data);
+            }
             catch{loading=false;throw;}
         };
         var panel=Stack(LabelOf(b.Caption(minute),21,ink,true),Columns(Box(LabelOf(T("上屏字数")+"    "+b.words,16,PlotColor(0),true),soft),
@@ -169,7 +186,15 @@ sealed partial class Studio {
         var win=Dialog("中文选词明细",Scroll(Box(panel)),650,525);detailWindow=win;
         fold.Expanded+=(s,e)=>win.Height=Math.Min(SystemParameters.WorkArea.Height-30,730);
         fold.Collapsed+=(s,e)=>win.Height=525;
-        win.Closed+=(s,e)=>{if(detailWindow==win)detailWindow=null;};
+        win.Closed+=(s,e)=>{
+            // A closed WPF window can survive a dispatcher turn. Drop its
+            // collection views immediately when switching between points.
+            bool large=records.Items.Count>2048||times.Items.Count>2048;
+            records.ItemsSource=null;times.ItemsSource=null;
+            if(large)Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,
+                new Action(()=>GC.Collect(GC.MaxGeneration,GCCollectionMode.Optimized,false)));
+            if(detailWindow==win){detailWindow=null;openRecords=null;}
+        };
 #if PREVIEW
         win.Opacity=0;win.ShowActivated=false;
 #endif
@@ -194,6 +219,8 @@ sealed partial class Studio {
             rows.Children.Add(Line(LabelOf(T("默认视图")),Choices(new[]{"按天聚合","按分钟聚合"},get("view")=="minute"?1:0,i=>options["view"]=i==0?"day":"minute")));
             rows.Children.Add(Row(check("weekday","星期底色"),check("average","平均线"),check("details_open","每日明细数据")));
             rows.Children.Add(Row(check("unlimited","解除范围限制"),check("keylog_timestamp","记录编码增长时间")));
+            rows.Children.Add(Row(check("render_keys",L("渲染按键明细","Render key details")),
+                Info(L("显示已记录的数字、空格、回车、标点和功能键。关闭后按原样显示四位时间与连续按键，保留空格和数字。只影响显示。","Highlight recorded digits, spaces, Enter, punctuation and function keys. Turn off to see HHMM followed by the unmodified key sequence. Display only."))));
             foreach(var prefix in new[]{"day_","minute_"}){
                 string p=prefix;
                 rows.Children.Add(Line(LabelOf(T(p=="day_"?"按天聚合":"按分钟聚合"),17,primary,true),
@@ -224,7 +251,9 @@ sealed partial class Studio {
             string source=Read(At("settings.yaml"));
             foreach(var p in options)source=Setting(source,p.Key,p.Value);
             win.Close();await SaveChanges(new Map{{"settings.yaml",source}},chartRevision);
-            chartOptions=options;chartRevision=Revision(Snapshot());DrawCharts();
+            chartOptions=options;chartRevision=Revision(Snapshot());
+            if(openRecords!=null)openRecords.ItemTemplate=RowTemplate(KeysStyle);
+            DrawCharts();
         },2));
         win=Dialog("图表设置",Frame(controls,Scroll(Box(rows))),650,Math.Min(830,SystemParameters.WorkArea.Height-55));
         return win;
