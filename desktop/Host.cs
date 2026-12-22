@@ -278,7 +278,8 @@ sealed partial class Studio : Window {
             var route=ids[i];bool selected=id==route;
             if(i==4)nav.Children.Add(new Border{Background=edge,Height=1,Margin=Pad(14,14)});
             var btn=Tap(Row(Glyph(route,selected?onTonal:sub,20),LabelOf("  "+T(titles[i]),14,selected?onTonal:sub,selected)),()=>Navigate(route),selected?tint:null);
-            btn.Height=56;btn.Margin=Pad(0,1);btn.HorizontalContentAlignment=HorizontalAlignment.Left;nav.Children.Add(btn);
+            // The focus ring extends 3 DIPs beyond each button.
+            btn.Height=56;btn.Margin=Pad(0,3);btn.HorizontalContentAlignment=HorizontalAlignment.Left;nav.Children.Add(btn);
         }
         var foot=Stack(Btn("使用指南",()=>Process.Start("https://github.com/Enoogo/EIME#readme"),0,"help"),LabelOf("     EIME  "+Version+"   ·   x64",11,sub));
         var sidebar=new DockPanel{Background=Mix(surface,primary,.035),Width=219};

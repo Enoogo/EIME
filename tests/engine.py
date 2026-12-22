@@ -39,6 +39,7 @@ def engine(app=APP):
         for i,p in enumerate(tools):
             result=subprocess.run([str(p)]+(['benchmark'] if i==1 else []),env=env,timeout=55)
             if result.returncode:raise RuntimeError((result.returncode,proc.poll()))
+            subprocess.run([p,'stroke-benchmark'],cwd=folder,env=env,timeout=55,check=True)
         time.sleep(2.2)
         print(subprocess.check_output(['tasklist','/FI','PID eq '+str(proc.pid)]).decode('mbcs',errors='replace'))
     finally:
@@ -47,6 +48,7 @@ def engine(app=APP):
             print('Server exit:',proc.wait(timeout=15))
     counts=[list(map(int,l.split())) for p in (folder/'EIME/stats').glob('*.counts') for l in p.read_text().splitlines()]
     print('Counts:',counts)
-    assert sum(r[1] for r in counts)==204
-    assert sum(r[2]-r[3] for r in counts)==524
+    # Each client commits 100 more characters from 400 strokes. Tab is a command.
+    assert sum(r[1] for r in counts)==204+2*100
+    assert sum(r[2]-r[3] for r in counts)==524+2*400
 if __name__=='__main__':engine(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else APP)

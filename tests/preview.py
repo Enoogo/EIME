@@ -61,7 +61,7 @@ if __name__=='__main__':
     print((res.stdout+res.stderr).decode('mbcs',errors='replace'))
     assert not (ROOT/'Pictures/failure.png').exists(), 'Preview failed; see Pictures/failure.png'
     assert res.returncode==0
-    for name in ('overview','dictionary','editor','options','expert','backup','storage',
+    for name in ('overview','stroke','dictionary','editor','options','shortcuts','expert','backup','storage',
                  'storage-files','stats','minute','histogram','rhythm','details',
                  'chart-settings','hover','point','timing','appearance','legacy','calendar','point-raw'):
         image=ROOT/'Pictures'/(name+'.png')

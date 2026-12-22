@@ -168,6 +168,7 @@ void RimeWithWeaselHandler::Initialize() {
   usage::start(WeaselUserDataPath());
   RimeConfig luna = {NULL};
   m_numeric_punctuation = false;
+  m_stroke_tab = false;
   if (rime_api->schema_open("luna_pinyin_simp", &luna)) {
     Bool enabled = False;
     char legacy[16]{};
@@ -175,6 +176,15 @@ void RimeWithWeaselHandler::Initialize() {
       m_numeric_punctuation = !!enabled;
     else if (rime_api->config_get_string(&luna, "punctuator/digit_separators", legacy, sizeof(legacy)))
       m_numeric_punctuation = !strcmp(legacy, ",.");
+    // Older profiles have no switch. Leave custom reverse-lookup schemes alone.
+    Bool stroke_tab = True;
+    char dictionary[64]{}, prefix[16]{};
+    m_stroke_tab = RIME_API_AVAILABLE(rime_api, set_input) &&
+        (!rime_api->config_get_bool(&luna, "eime/stroke_tab", &stroke_tab) || stroke_tab) &&
+        rime_api->config_get_string(&luna, "reverse_lookup/dictionary", dictionary, sizeof(dictionary)) &&
+        !strcmp(dictionary, "stroke") &&
+        rime_api->config_get_string(&luna, "reverse_lookup/prefix", prefix, sizeof(prefix)) &&
+        !strcmp(prefix, "`");
     rime_api->config_close(&luna);
   }
 #if 0
@@ -332,6 +342,80 @@ void RimeWithWeaselHandler::UpdateColorTheme(BOOL darkMode) {
   m_ui->style() = get_session_status(m_active_session).style;
 }
 
+namespace {
+bool BeginStrokeLookup(RimeSessionId sid) {
+  RIME_STRUCT(RimeStatus, status);
+  if (!rime_api->get_status(sid, &status)) return false;
+  bool ready = !status.is_composing && !status.is_ascii_mode && !status.is_disabled &&
+               status.schema_id && !strcmp(status.schema_id, "luna_pinyin_simp");
+  rime_api->free_status(&status);
+  // Set the recognizer prefix directly, even when ASCII punctuation is enabled.
+  return ready && rime_api->set_input(sid, "`");
+}
+
+// Let Rime query its compiled stroke dictionary and manage the candidate page.
+// Never allow its internal prefix to be submitted as literal text.
+Bool StrokeKey(SessionStatus& state, KeyEvent key) {
+  auto sid = state.session_id;
+  auto code = key.keycode;
+  const char* raw = rime_api->get_input(sid);
+  const bool has_prefix = raw && raw[0] == '`';
+  if (has_prefix && !key.mask && !rime_api->get_option(sid, "ascii_mode")) {
+    if (code == ibus::Tab || code == ibus::Escape ||
+        (code == ibus::BackSpace && !raw[1])) {
+      state.stroke_lookup = false;
+      bool pass_tab = code == ibus::Tab && !raw[1];
+      rime_api->clear_composition(sid);
+      return !pass_tab;  // Two Tabs still navigate a form or indent.
+    }
+    if (code == ibus::BackSpace || (code >= 'a' && code <= 'z')) {
+      // The longest entry in the bundled stroke dictionary is 64 strokes.
+      if (code != ibus::BackSpace &&
+          (!strchr("hspnz", code) || strlen(raw + 1) >= 64)) return True;
+      return rime_api->process_key(sid, code, 0);
+    }
+    if (code >= ibus::KP_0 && code <= ibus::KP_9)
+      code = '0' + (code - ibus::KP_0);
+    if (code >= '0' && code <= '9') {
+      int index = code == '0' ? 9 : code - '1';
+      if (index < state.stroke_choices)
+        rime_api->select_candidate_on_current_page(sid, index);
+      return True;
+    }
+    if (code == ibus::space || code == ibus::Return || code == ibus::KP_Enter) {
+      if (state.stroke_choices) rime_api->process_key(sid, ibus::space, 0);
+      return True;
+    }
+    if (code == '-' || code == ',' || code == '[') code = ibus::Page_Up;
+    if (code == '=' || code == '.' || code == ']') code = ibus::Page_Down;
+    if (code == ibus::Up || code == ibus::Down ||
+        code == ibus::Page_Up || code == ibus::Page_Down) {
+      if (state.stroke_choices) rime_api->process_key(sid, code, 0);
+      return True;
+    }
+  }
+  // End this single-character lookup before handing shortcuts back to Rime.
+  state.stroke_lookup = false;
+  if (has_prefix) rime_api->clear_composition(sid);
+  return rime_api->process_key(sid, code, expand_ibus_modifier(key.mask));
+}
+
+std::wstring StrokePreedit(SessionStatus& state, const RimeContext& ctx) {
+  const char* raw = rime_api->get_input(state.session_id);
+  if (!raw || raw[0] != '`' || !raw[1]) {
+    state.stroke_choices = 0;
+    return L"笔画　h 横　s 竖　p 撇　n 捺/点　z 折";
+  }
+  state.stroke_choices = ctx.menu.num_candidates;
+  std::wstring text = L"笔画　";
+  constexpr char keys[] = "hspnz";
+  for (auto p = raw + 1; *p; ++p)
+    if (auto pos = strchr(keys, *p)) text += L"一丨丿丶乙"[pos - keys];
+  if (!state.stroke_choices) text += L"　无匹配，按退格修改";
+  return text;
+}
+}  // namespace
+
 BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
                                             WeaselSessionId ipc_id,
                                             EatLine eat) {
@@ -363,10 +447,18 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
       }
     }
   }
-  if (down) usage::before(rime_api, session_id, keyEvent.keycode);
-  Bool handled = rime_api->process_key(session_id, keyEvent.keycode,
-                                       expand_ibus_modifier(keyEvent.mask));
-  if (down) usage::after(rime_api, session_id);
+  Bool handled = True;
+  if (keyEvent.keycode == ibus::Tab && !keyEvent.mask && m_stroke_tab &&
+      !state.stroke_lookup && BeginStrokeLookup(session_id)) {
+    state.stroke_lookup = true;  // The synthetic prefix is not a typed stroke.
+  } else {
+    if (down) usage::before(rime_api, session_id, keyEvent.keycode);
+    handled = down && state.stroke_lookup
+                  ? StrokeKey(state, keyEvent)
+                  : rime_api->process_key(session_id, keyEvent.keycode,
+                                          expand_ibus_modifier(keyEvent.mask));
+    if (down) usage::after(rime_api, session_id);
+  }
   // vim_mode when keydown only
   if (!handled && !(keyEvent.mask & ibus::Modifier::RELEASE_MASK)) {
     bool isVimBackInCommandMode =
@@ -391,7 +483,12 @@ void RimeWithWeaselHandler::CommitComposition(WeaselSessionId ipc_id) {
   DLOG(INFO) << "Commit composition: ipc_id = " << ipc_id;
   if (m_disabled)
     return;
-  rime_api->commit_composition(to_session_id(ipc_id));
+  auto& state = get_session_status(ipc_id);
+  if (state.stroke_lookup && !state.stroke_choices)
+    rime_api->clear_composition(state.session_id);
+  else
+    rime_api->commit_composition(state.session_id);
+  state.stroke_lookup = false;
   _UpdateUI(ipc_id);
   m_active_session = ipc_id;
 }
@@ -400,6 +497,7 @@ void RimeWithWeaselHandler::ClearComposition(WeaselSessionId ipc_id) {
   DLOG(INFO) << "Clear composition: ipc_id = " << ipc_id;
   if (m_disabled)
     return;
+  get_session_status(ipc_id).stroke_lookup = false;
   rime_api->clear_composition(to_session_id(ipc_id));
   _UpdateUI(ipc_id);
   m_active_session = ipc_id;
@@ -412,7 +510,10 @@ void RimeWithWeaselHandler::SelectCandidateOnCurrentPage(
              << ", index = " << index;
   if (m_disabled)
     return;
-  rime_api->select_candidate_on_current_page(to_session_id(ipc_id), index);
+  auto& state = get_session_status(ipc_id);
+  if (state.stroke_lookup && index >= size_t(state.stroke_choices)) return;
+  if (rime_api->select_candidate_on_current_page(state.session_id, index))
+    state.stroke_lookup = false;
 }
 
 bool RimeWithWeaselHandler::HighlightCandidateOnCurrentPage(
@@ -449,7 +550,14 @@ void RimeWithWeaselHandler::FocusIn(DWORD client_caps, WeaselSessionId ipc_id) {
 }
 
 void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
-  if (!m_disabled) get_session_status(ipc_id).after_digit = false;
+  if (!m_disabled) {
+    auto& state = get_session_status(ipc_id);
+    state.after_digit = false;
+    if (state.stroke_lookup) {
+      rime_api->clear_composition(state.session_id);
+      state.stroke_lookup = false;
+    }
+  }
   DLOG(INFO) << "Focus out: ipc_id = " << ipc_id;
   if (m_ui)
     m_ui->Hide();
@@ -635,7 +743,7 @@ void RimeWithWeaselHandler::_UpdateUI(WeaselSessionId ipc_id) {
   _GetStatus(weasel_status, ipc_id, weasel_context);
 
   if (!is_tsf) {
-    _GetContext(weasel_context, session_id);
+    _GetContext(weasel_context, get_session_status(ipc_id));
   }
 
   SessionStatus& session_status = get_session_status(ipc_id);
@@ -866,6 +974,7 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
   RIME_STRUCT(RimeStatus, status);
   if (rime_api->get_status(session_id, &status)) {
     is_composing = !!status.is_composing;
+    if (!is_composing) session_status.stroke_lookup = false;
     actions.insert("status");
     messages.push_back(std::string("status.ascii_mode=") +
                        std::to_string(status.is_ascii_mode) + '\n');
@@ -893,7 +1002,12 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
   if (rime_api->get_context(session_id, &ctx)) {
     if (is_composing) {
       actions.insert("ctx");
-      switch (session_status.style.preedit_type) {
+      if (session_status.stroke_lookup) {
+        auto text = StrokePreedit(session_status, ctx);
+        auto end = std::to_string(text.size());
+        messages.push_back("ctx.preedit=" + wtou8(text) + '\n');
+        messages.push_back("ctx.preedit.cursor=0," + end + "," + end + '\n');
+      } else switch (session_status.style.preedit_type) {
         case UIStyle::PREVIEW:
           if (ctx.commit_text_preview != NULL) {
             std::string first = ctx.commit_text_preview;
@@ -969,7 +1083,7 @@ bool RimeWithWeaselHandler::_Respond(WeaselSessionId ipc_id, EatLine eat) {
           break;
       }
     }
-    if (ctx.menu.num_candidates) {
+    if (ctx.menu.num_candidates && (!session_status.stroke_lookup || session_status.stroke_choices)) {
       CandidateInfo cinfo;
       std::wstringstream ss;
       boost::archive::text_woarchive oa(ss);
@@ -1516,10 +1630,12 @@ void RimeWithWeaselHandler::_GetStatus(Status& stat,
 }
 
 void RimeWithWeaselHandler::_GetContext(Context& weasel_context,
-                                        RimeSessionId session_id) {
+                                        SessionStatus& session) {
   RIME_STRUCT(RimeContext, ctx);
-  if (rime_api->get_context(session_id, &ctx)) {
-    if (ctx.composition.length > 0) {
+  if (rime_api->get_context(session.session_id, &ctx)) {
+    if (session.stroke_lookup) {
+      weasel_context.preedit.str = StrokePreedit(session, ctx);
+    } else if (ctx.composition.length > 0) {
       weasel_context.preedit.str = u8tow(ctx.composition.preedit);
       if (ctx.composition.sel_start < ctx.composition.sel_end) {
         TextAttribute attr;
@@ -1532,7 +1648,7 @@ void RimeWithWeaselHandler::_GetContext(Context& weasel_context,
         weasel_context.preedit.attributes.push_back(attr);
       }
     }
-    if (ctx.menu.num_candidates) {
+    if (ctx.menu.num_candidates && (!session.stroke_lookup || session.stroke_choices)) {
       CandidateInfo& cinfo(weasel_context.cinfo);
       _GetCandidateInfo(cinfo, ctx);
     }

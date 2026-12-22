@@ -3,4 +3,5 @@ patch:
     - lua_translator@*eime_count
   translator/dictionary: luna_pinyin.extended
   translator/user_dict: luna_pinyin
+  eime/stroke_tab: true
   punctuator/digit_separators: ""

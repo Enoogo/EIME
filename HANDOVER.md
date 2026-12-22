@@ -89,7 +89,7 @@ python build/release.py
 | `python tests/com.py` | 不写注册表测试 COM 工厂和接口 |
 | `python tests/menus.py` | 校验默认开启通知区图标，以一次性宿主验证七项菜单路由 |
 | `python tests/regression.py` | 检查在线部署、计数开关、关闭时间记录、加密的选词明细与退出刷新 |
-| `python tests/engine.py` | 用全新 APPDATA 验证部署、候选、上屏、查询、计数和 600 次往返 |
+| `python tests/engine.py` | 用全新 APPDATA 验证部署、候选、上屏、查询、计数和拼音、笔画按键往返时间 |
 | `python tests/interaction.py` | 先跑旧数据、快速计数、选词解码、写入冲突测试，再打开隔离的隐藏 WPF 测试窗，编辑词库及偏好，部署后由真实引擎确认 |
 | `python tests/preview.py` | 用确定的模拟数据生成用户文档截图。需有交互式桌面 |
 | `python build/package.py` | 从已经生成的正式文件按白名单制作安装包，解包验证并写 SHA-256 |
@@ -124,9 +124,9 @@ python build/release.py
 ### 1.2.0 选址与存储检查
 
 - `installer/Location.cs` 由构建机自带的 .NET Framework 编译器生成 `out/EimeLocation.exe`。安装器将其放入临时插件目录。打包后也会验证该文件的 SHA-256。
-- 静默部署可在一次性测试机上执行 `EIME-1.3.2-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
+- 静默部署可在一次性测试机上执行 `EIME-1.3.3-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
 - 运行 `python tests/interaction.py` 会核对存储分类、时间戳大小、分配空间、路径句柄和图表颜色。`python tests/preview.py` 会刷新存储总览和明细截图。预览报告对本机路径做替换，仍需人工检查。
-- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.3.1 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
+- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.3.2 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
 
 ### 1.2.2 发布者和测试
 
@@ -141,6 +141,12 @@ python build/release.py
 ### 1.3.2 图表回归
 
 检查圆形日期按钮、非零极小色段、86,400 个分钟分组的滑块长度和两端。图表设置需要同时覆盖升级前无 render_keys 字段、开关持久化、已打开的明细窗口切换、数字 0–9、旧功能键、原文空格和时间戳精度。检查内存时在同一设置窗口切换所有页面、解锁分钟范围，反复展开单日和跨月明细与时间戳。使用进程峰值工作集，按 1 MB 等于 1,000,000 字节换算，单列私有提交量。屏幕、系统组件、DPI 和数据量会影响结果。
+
+### 1.3.3 笔画查字与导航
+
+运行 `tests/regression.py` 检查旧配置、空闲 Tab、组合键、英文状态、拼音导航、未命中、退格、翻页、候选选择和焦点切换。然后运行 `tests/interaction.py`，确认设置开关保存并部署后能放行 Tab，手动反引号依旧可用。检查左栏七项按钮的上下边距各为 3 DIP，确保容得下焦点描边。`tests/preview.py` 同时生成 `Pictures/stroke.png` 笔顺图和 `Pictures/shortcuts.png` 快捷键分组截图。
+
+发布前用 `tests/engine.py` 验证两种客户端的笔画基准和累计数字。更新 Weasel 数据时复核 `stroke.dict.yaml` 的最长笔顺、四组测试字及默认反查前缀。部署后应有非空的 `stroke.table.bin` 和 `stroke.prism.bin`。
 
 ## 8　进一步完善
 

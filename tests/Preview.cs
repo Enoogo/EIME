@@ -51,6 +51,37 @@ sealed partial class Studio {
             foreach(var descendant in All<T>(child))yield return descendant;
         }
     }
+    // README illustration. Highlight the new stroke over the preceding ones.
+    FrameworkElement StrokeGuide(){
+        string[] codes={"Tab","h","s","p","n","空格"};
+        string[] names={"进入笔画","横","竖","撇","捺","选中首字"};
+        string[] paths={"M16,36 L84,36","M50,13 L50,87","M49,37 Q37,63 13,77","M53,38 Q67,64 87,76"};
+        var cells=new UniformGrid{Rows=1,Columns=6,Margin=new Thickness(16,14,16,18)};
+        for(int i=0;i<codes.Length;i++){
+            bool end=i==0||i==5;
+            var key=LabelOf(codes[i],22,end?onPrimary:primary,true);
+            key.HorizontalAlignment=HorizontalAlignment.Center;
+            var cap=new Border{Child=key,Width=end?106:62,Height=44,CornerRadius=new CornerRadius(12),
+                Background=end?primary:tint,HorizontalAlignment=HorizontalAlignment.Center};
+            var grid=new Canvas{Width=100,Height=100,Margin=Pad(0,11),HorizontalAlignment=HorizontalAlignment.Center};
+            if(end){
+                var label=LabelOf(i==0?"笔画":"木",i==0?28:56,primary,true);
+                label.TextAlignment=TextAlignment.Center;
+                grid.Children.Add(new Border{Child=label,Width=100,Height=100,CornerRadius=new CornerRadius(14),Background=soft});
+            }else{
+                grid.Children.Add(new Border{Width=100,Height=100,CornerRadius=new CornerRadius(10),BorderThickness=new Thickness(1),BorderBrush=edge});
+                grid.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,50 H100 M50,0 V100"),Stroke=edge,StrokeDashArray=new DoubleCollection{4,4}});
+                for(int k=0;k<i;k++)grid.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse(paths[k]),StrokeThickness=6,
+                    Stroke=k==i-1?ColorOf("#B34720"):ink,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round});
+            }
+            var name=LabelOf(names[i],18,sub,true);name.HorizontalAlignment=HorizontalAlignment.Center;
+            cells.Children.Add(Stack(cap,grid,name));
+        }
+        var guide=new Border{Child=cells,Width=1000,Background=paper,CornerRadius=new CornerRadius(20)};
+        System.Windows.Documents.TextElement.SetFontFamily(guide,FontFamily);
+        guide.Measure(new Size(1000,300));guide.Arrange(new Rect(guide.DesiredSize));guide.UpdateLayout();
+        return guide;
+    }
     void CheckShapes(){
         var dates=CalendarCard(Field("2026-02-16"),()=>{});
         dates.Measure(new Size(460,620));dates.Arrange(new Rect(dates.DesiredSize));
@@ -92,6 +123,8 @@ sealed partial class Studio {
             Require(KeyStrip.KeyLabel(line,1,false,out consumed)==digit.ToString()&&consumed==1,"Independent digit keycap "+digit);
         }
         var p=Preferences();
+        Require((bool)p["strokeTab"],"Tab stroke lookup defaults on without a saved preference");
+        p["strokeTab"]=false;
         p["pageSize"]=7;p["horizontal"]=true;p["right"]="commit_code";p["theme"]="azure";p["digit"]=true;
         p["n_l_bufen"]=true;p["margin_x"]=21;p["extra"]="{\"weasel\":{\"style/layout/margin_y\":17}}";
         var files=Config(p);
@@ -99,6 +132,7 @@ sealed partial class Studio {
         string fixedText=Table(ParseList(Read(At(dictFiles[1])),true,true))+"EIME 测试短语\teimetest\t10000\n";
         foreach(var x in DictionaryFiles(learn,fixedText))files[x.Key]=x.Value;
         await SaveChanges(files,Revision(Snapshot()));
+        Require(!(bool)Preferences()["strokeTab"],"Tab preference survives a reload");
         var first=History()[0];DeleteBackup(first);Require(!History().Contains(first),"Delete single backup");
         string file=At("stats","utc-offset.txt");Atomic(file,"480");
         Require(Offset()==480&&Math.Abs((StatisticalNow()-DateTime.UtcNow).TotalMinutes-480)<.1,"Persistent time offset");
@@ -173,6 +207,10 @@ sealed partial class Studio {
         // Archive tests use a disposable location. Return it to an ordinary directory.
         Directory.Delete(At("stats"));Directory.Move(target,At("stats"));File.Delete(At("stats",LocationMarker));
         Navigate("dict");UpdateLayout();
+        var sidebar=((DockPanel)Content).Children[0];
+        var items=All<ShapeButton>(sidebar).Where(button=>button.Height==56).ToArray();
+        Require(items.Length==ids.Length&&items.All(button=>button.Margin.Top>=3&&button.Margin.Bottom>=3),
+            "Sidebar leaves room for the focus ring on every entry");
         Require(All<ListView>(shell).First().Items.Count>30,"Continuous dictionary");
         Navigate("stats");await AwaitReady(()=>trend!=null);UpdateLayout();
         Require(trend.series.Count==60,"Day view");
@@ -217,7 +255,7 @@ sealed partial class Studio {
             }
             if(args.Contains("/test-ui")){await CheckInteraction();Close();return;}
             appearance=new Map{{"language",2}};Palette();
-            Navigate("home");await Shot("overview");
+            Navigate("home");await Shot("overview");await Shot("stroke",null,StrokeGuide());
             appearance["mode"]=2;appearance["language"]=1;appearance["accent"]=2;Palette();Navigate("home");await Shot("appearance");
             appearance=new Map{{"language",2}};Palette();Navigate("dict");await Shot("dictionary");
             var editor=Editor(new Entry{Word="春日来信",Code="chun ri lai xin",Weight=20000},false,e=>{});await Shot("editor",editor);editor.Close();
@@ -225,6 +263,11 @@ sealed partial class Studio {
                 Navigate(name);
                 if(name=="storage")await AwaitReady(()=>All<Expander>(shell).Any());
                 await Shot(name);
+                if(name=="options"){
+                    All<ScrollViewer>(shell).First(v=>v.ScrollableHeight>0).ScrollToBottom();
+                    var header=All<TextBlock>(shell).Single(t=>t.Text==T("快捷键"));
+                    await Shot("shortcuts",null,(Border)((StackPanel)header.Parent).Parent);
+                }
                 if(name=="backup"){
                     All<Expander>(shell).First().IsExpanded=true;
                     await Shot("legacy");

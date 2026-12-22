@@ -53,6 +53,7 @@ sealed partial class Studio {
         if((bool)p["brackets"])cfg["key_binder/bindings/+"]=new[]{new{when="paging",accept="bracketleft",send="Page_Up"},new{when="has_menu",accept="bracketright",send="Page_Down"}};
         var luna=new Map{{"translator/dictionary","luna_pinyin.extended"},{"translator/user_dict","luna_pinyin"},
             {"engine/translators/+",new[]{"lua_translator@*eime_count"}},{"punctuator/digit_separators",""},{"eime/digit",p["digit"]},
+            {"eime/stroke_tab",p["strokeTab"]},
             {"translator/enable_user_dict",p["learn"]},{"translator/enable_sentence",p["sentence"]},{"translator/enable_completion",p["completion"]},
             {"custom_phrase/enable_completion",p["phraseCompletion"]},{"custom_phrase/initial_quality",p["quality"]}};
         var switches=new List<Map>();

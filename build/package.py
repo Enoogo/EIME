@@ -44,7 +44,7 @@ def package():
     legacy=[Path(x) for x in (ROOT/'installer/legacy-files.txt').read_text().splitlines()]
     assert all(not x.is_absolute() and '..' not in x.parts for x in legacy)
     with (OUT/'previous.nsh').open('w',encoding='utf-8-sig') as f:
-        for v in ['1.0.0','1.0.1','1.1.0','1.2.0','1.2.1','1.2.2','1.3.0','1.3.1']:
+        for v in ['1.0.0','1.0.1','1.1.0','1.2.0','1.2.1','1.2.2','1.3.0','1.3.1','1.3.2']:
             assert v!=VERSION
             prefix='${ROOT}\\v'+v
             print(f'  IfFileExists "{prefix}\\EimeServer.exe" 0 end_{v.replace(".","_")}',file=f)

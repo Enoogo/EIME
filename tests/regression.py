@@ -30,9 +30,22 @@ def main():
         query('disabled')
         query("digit-off")
         schema=user/"luna_pinyin_simp.custom.yaml"
-        with schema.open("a") as f:f.write("\n  eime/digit: true\n")
+        # Existing 1.3.2 profiles do not have the new setting.
+        legacy=schema.read_text(encoding='utf8').replace("  eime/stroke_tab: true\n","")
+        schema.write_text(legacy+"\n  eime/digit: true\n",encoding='utf8')
         run([APP/'EimeDeploy.exe','/quiet'],folder,env)
         query("digit-on")
+        query("strokes")
+        with schema.open("a",encoding='utf8') as f:f.write("  eime/stroke_tab: false\n")
+        run([APP/'EimeDeploy.exe','/quiet'],folder,env)
+        query("tab-off")
+        schema.write_text(legacy,encoding='utf8')
+        weasel=user/'weasel.custom.yaml'
+        original_style=weasel.read_text(encoding='utf8')
+        weasel.write_text(original_style+"\n  app_options/probe.exe/ascii_mode: true\n",encoding='utf8')
+        run([APP/'EimeDeploy.exe','/quiet'],folder,env)
+        query("tab-ascii")
+        weasel.write_text(original_style,encoding='utf8')
         time.sleep(2.4)
         assert daily[0].read_bytes()==original
         (user/'counting.txt').write_text('on',encoding='utf-8')
@@ -45,7 +58,7 @@ def main():
         if server.poll() is None:
             run([APP/'EimeServer.exe','/q'],folder,env)
             assert server.wait(timeout=15)==0
-    assert sum(int(l.split()[1]) for l in daily[0].read_text().splitlines())==6
+    assert sum(int(l.split()[1]) for l in daily[0].read_text().splitlines())==7
     assert not list(stats.glob('*.times'))
     review=next(stats.glob('*.pinyin'))
     assert b'nihao' not in review.read_bytes() and b'ceshi' not in review.read_bytes()
