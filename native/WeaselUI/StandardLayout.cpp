@@ -3,6 +3,46 @@
 
 using namespace weasel;
 
+// Share the top row with the pinyin and pager, even when the application
+// displays the pinyin inline. Measure independently of preedit highlighting.
+void StandardLayout::ReserveStrokes(PDWR pDWR, int& width, int& height,
+                                    int pager, bool horizontal) {
+  if (strokeText.empty()) return;
+  CSize size(0, 0);
+  GetTextSizeDW(strokeText, strokeText.size(), pDWR->pPreeditTextFormat, pDWR, &size);
+  int left = offsetX + real_margin_x;
+  if (!IsInlinePreedit() && !_context.preedit.empty())
+    left = _preeditRect.right + pager + max(size.cy / 2, _style.spacing);
+  strokeRect.SetRect(left, offsetY + real_margin_y,
+                     left + size.cx, offsetY + real_margin_y + size.cy);
+  // HorizontalLayout adds the right margin at the end, VerticalLayout
+  // accounts for both margins here and applies its shadow offsets later.
+  width = max(width, strokeRect.right + (horizontal ? 0 : real_margin_x - offsetX));
+  height = max(height, strokeRect.bottom + _style.spacing - (horizontal ? 0 : offsetY));
+}
+
+void StandardLayout::AlignStrokes() {
+  if (strokeText.empty()) return;
+  strokeRect.OffsetRect(_contentSize.cx - offsetX - real_margin_x - strokeRect.right, 0);
+  if (!_nextPageRect.IsRectEmpty()) {
+    int dx = strokeRect.left - max(_style.spacing, _style.hilite_padding_x + 4) -
+             _nextPageRect.right;
+    _prePageRect.OffsetRect(dx, 0);
+    _nextPageRect.OffsetRect(dx, 0);
+  }
+}
+
+void StandardLayout::AddStrokeColumn(PDWR pDWR) {
+  if (strokeText.empty()) return;
+  CSize size(0, 0);
+  GetTextSizeDW(strokeText, strokeText.size(), pDWR->pPreeditTextFormat, pDWR, &size);
+  _contentSize.cx += size.cx + _style.spacing;
+  _contentSize.cy = max(_contentSize.cy, size.cy + 2 * (real_margin_y + offsetY));
+  int right = _contentSize.cx - offsetX - real_margin_x;
+  strokeRect.SetRect(right - size.cx, offsetY + real_margin_y,
+                     right, offsetY + real_margin_y + size.cy);
+}
+
 std::wstring StandardLayout::GetLabelText(const std::vector<Text>& labels,
                                           int id,
                                           const wchar_t* format) const {

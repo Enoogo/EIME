@@ -67,6 +67,9 @@ class StandardLayout : public Layout {
   void _PrepareRoundInfo(CDCHandle& dc);
 
   void UpdateStatusIconLayout(int* width, int* height);
+  void ReserveStrokes(PDWR pDWR, int& width, int& height, int pager, bool horizontal);
+  void AlignStrokes();
+  void AddStrokeColumn(PDWR pDWR);
 
   CSize _beforesz, _hilitedsz, _aftersz;
   weasel::TextRange _range;
@@ -81,8 +84,8 @@ class StandardLayout : public Layout {
   CRect _contentRect;
   IsToRoundStruct _roundInfo[MAX_CANDIDATES_COUNT];
   IsToRoundStruct _textRoundInfo;
-  CRect _prePageRect;
-  CRect _nextPageRect;
+  CRect _prePageRect{0, 0, 0, 0};
+  CRect _nextPageRect{0, 0, 0, 0};
   const std::wstring pre = L"<";
   const std::wstring next = L">";
 };

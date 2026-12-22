@@ -62,6 +62,7 @@ void HorizontalLayout::DoLayout(CDCHandle dc, PDWR pDWR) {
       width += STATUS_ICON_SIZE;
   }
 
+  ReserveStrokes(pDWR, width, height, pgw, true);
   /* Auxiliary */
   if (!_context.aux.str.empty()) {
     size = GetPreeditSize(dc, _context.aux, pDWR->pPreeditTextFormat, pDWR);
@@ -238,6 +239,7 @@ void HorizontalLayout::DoLayout(CDCHandle dc, PDWR pDWR) {
     }
   }
 
+  AlignStrokes();
   // prepare temp rect _bgRect for roundinfo calculation
   CopyRect(_bgRect, _contentRect);
   _bgRect.DeflateRect(offsetX + 1, offsetY + 1);

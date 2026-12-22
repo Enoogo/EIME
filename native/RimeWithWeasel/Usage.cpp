@@ -238,6 +238,9 @@ void before(RimeApi* api,RimeSessionId sid,int key) {
 void after(RimeApi* api,RimeSessionId sid) {
   if (active && active->enabled) active->update(api,sid);
 }
+void stroke() {
+  if (active && active->enabled) active->record(Tick(),0,1);
+}
 void committed(RimeSessionId sid, const char* utf8) {
   if (!active || !active->enabled || !utf8 || !*utf8) return;
   if (!strcmp(utf8,"ii") || !strncmp(utf8,"今日：",strlen("今日：")) && strstr(utf8," | 总计：")) return;

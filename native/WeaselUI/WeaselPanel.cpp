@@ -56,6 +56,7 @@ WeaselPanel::WeaselPanel(weasel::UI& ui)
       m_status(ui.status()),
       m_style(ui.style()),
       m_ostyle(ui.ostyle()),
+      m_istorepos(false),
       m_candidateCount(0),
       m_current_zhung_icon(),
       m_inputPos(CRect()),
@@ -148,7 +149,7 @@ void WeaselPanel::Refresh() {
   // switching / simp-trad switching / error tips), and not in schema menu
   // 2. inline preedit without candidates
   bool inline_no_candidates =
-      (m_style.inline_preedit && m_candidateCount == 0) && !show_tips;
+      (m_style.inline_preedit && m_candidateCount == 0 && m_ctx.strokes.empty()) && !show_tips;
   hide_candidates = inline_no_candidates ||
                     (margin_negative && !show_tips && !show_schema_menu);
 
@@ -971,6 +972,10 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
       else if (!m_layout->IsInlinePreedit() && !m_ctx.preedit.str.empty())
         base_gap = preeditrc.Height() + m_style.spacing;
 
+      if (!m_ctx.strokes.empty()) {
+        // Reverse candidates alone. Keep the pinyin and stroke row at the top.
+        base_gap = m_offsety_preedit = 0;
+      }
       for (auto i = 0; i < m_candidateCount && i < MAX_CANDIDATES_COUNT; ++i) {
         if (i == 0)
           m_offsetys[i] =
@@ -984,7 +989,7 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
       delete[] btmys;
     }
     // background and candidates back, hilite back drawing start
-    if ((!m_ctx.empty() && !m_style.inline_preedit) ||
+    if (!m_ctx.strokes.empty() || (!m_ctx.empty() && !m_style.inline_preedit) ||
         (m_style.inline_preedit && (m_candidateCount || !m_ctx.aux.empty()))) {
       CRect backrc = m_layout->GetContentRect();
       _HighlightText(memDC, backrc, m_style.back_color, m_style.shadow_color,
@@ -1018,6 +1023,11 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
     // draw preedit string
     if (!m_layout->IsInlinePreedit() && !m_ctx.preedit.str.empty())
       drawn |= _DrawPreedit(m_ctx.preedit, memDC, preeditrc);
+    if (!m_layout->strokeText.empty()) {
+      _TextOut(m_layout->strokeRect, m_layout->strokeText, m_layout->strokeText.size(),
+               m_style.text_color, pDWR->pPreeditTextFormat.Get());
+      drawn = true;
+    }
     // draw candidates string
     if (m_candidateCount)
       drawn |= _DrawCandidates(memDC);
@@ -1059,7 +1069,13 @@ void WeaselPanel::DoPaint(CDCHandle dc) {
     if (!drawn)
       ShowWindow(SW_HIDE);
   }
+#ifdef EIME_PANEL_PREVIEW
+  // The documentation test reads only this offscreen bitmap.
+  extern void CheckPanel(HDC, const CRect&, Layout&, const Context&);
+  CheckPanel(memDC, rcw, *m_layout, m_ctx);
+#else
   _LayerUpdate(rcw, memDC);
+#endif
 
   // clean objs
   ::DeleteDC(memDC);

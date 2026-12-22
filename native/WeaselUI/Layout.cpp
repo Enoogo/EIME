@@ -17,6 +17,18 @@ Layout::Layout(const UIStyle& style,
       labelFontValid(!!(_style.label_font_point > 0)),
       textFontValid(!!(_style.font_point > 0)),
       cmtFontValid(!!(_style.comment_font_point > 0)) {
+  if (!context.strokes.empty()) {
+    // Keep long codes on screen even for themes with unlimited line length.
+    bool stroke = false;
+    for (size_t i = 0; i < context.strokes.size(); ++i) {
+      wchar_t ch = context.strokes[i];
+      bool next = wcschr(L"一丨丿丶乙", ch) != nullptr;
+      if (i && i % 18 == 0) strokeText += L'\n';
+      else if (stroke && next) strokeText += L'\u2009';
+      strokeText += ch;
+      stroke = next;
+    }
+  }
   if (pDWR) {
     float scale = pDWR->dpiScaleLayout;
     _style.min_width = (int)(_style.min_width * scale);

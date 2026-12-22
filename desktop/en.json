@@ -197,7 +197,7 @@
   "在应用的编辑位置显示拼音。": "Show pinyin at the insertion point.",
   "快捷键": "Shortcuts",
   "按 Tab 查笔画": "Look up strokes with Tab",
-  "中文状态下，未输入拼音时按 Tab，用 h 横、s 竖、p 撇、n 捺或点、z 折查字。关闭后仍可用反引号查字。": "In Chinese mode, press Tab before typing. Use h for horizontal, s for vertical, p for left-falling, n for right-falling or dot, and z for turn. The backtick still works when this is off.",
+  "已有拼音时按 Tab，用 h 横、s 竖、p 撇、n 捺或点、z 折筛选候选，再按 Tab 恢复原顺序。没有拼音时按 Tab 可直接查字。关闭后仍可用反引号查字。": "Press Tab after pinyin to filter candidates by stroke. Press Tab again to restore the original order. With no pinyin, Tab starts a stroke lookup. Use h for horizontal, s for vertical, p for left-falling, n for right-falling or dot, and z for turn. The backtick works even when this is off.",
   "方案菜单": "Schema menu",
   "左 Shift": "Left Shift",
   "右 Shift": "Right Shift",

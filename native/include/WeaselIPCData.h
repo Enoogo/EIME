@@ -123,18 +123,19 @@ struct Context {
   void clear() {
     preedit.clear();
     aux.clear();
+    strokes.clear();
     cinfo.clear();
   }
-  bool empty() const { return preedit.empty() && aux.empty() && cinfo.empty(); }
+  bool empty() const { return preedit.empty() && aux.empty() && strokes.empty() && cinfo.empty(); }
   bool operator==(const Context& ctx) {
-    if (preedit == ctx.preedit && aux == ctx.aux && cinfo == ctx.cinfo)
+    if (strokes == ctx.strokes && preedit == ctx.preedit && aux == ctx.aux && cinfo == ctx.cinfo)
       return true;
     return false;
   }
   bool operator!=(const Context& ctx) { return !(operator==(ctx)); }
 
   bool operator!() {
-    if (preedit.str.empty() && aux.str.empty() && cinfo.candies.empty() &&
+    if (strokes.empty() && preedit.str.empty() && aux.str.empty() && cinfo.candies.empty() &&
         cinfo.labels.empty() && cinfo.comments.empty())
       return true;
     else
@@ -142,6 +143,7 @@ struct Context {
   }
   Text preedit;
   Text aux;
+  std::wstring strokes;
   CandidateInfo cinfo;
 };
 // for icon type in tip

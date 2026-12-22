@@ -1,6 +1,7 @@
 #pragma once
 #include <WeaselIPC.h>
 #include <WeaselUI.h>
+#include <RimeWithWeasel/StrokeFilter.h>
 #include <map>
 #include <string>
 
@@ -26,6 +27,8 @@ struct SessionStatus {
   char separator = 0;
   bool stroke_lookup = false;
   int stroke_choices = 0;
+  std::unique_ptr<StrokeFilter> filter;
+  bool filtering() const { return filter && filter->filtering(); }
   SessionStatus() : style(weasel::UIStyle()), __synced(false), session_id(0) {
     RIME_STRUCT(RimeStatus, status);
   }

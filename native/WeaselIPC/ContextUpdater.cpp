@@ -28,6 +28,11 @@ void ContextUpdater::Store(Deserializer::KeyType const& k,
     return;
   }
 
+  if (k[1] == L"strokes") {
+    m_pTarget->p_context->strokes = value;
+    return;
+  }
+
   if (k[1] == L"aux") {
     _StoreText(m_pTarget->p_context->aux, k, value);
     return;

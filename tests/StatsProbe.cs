@@ -53,6 +53,7 @@ sealed partial class Studio {
             var log=File.ReadAllLines(File.ReadAllText(marker));
             var plain=String.Concat(log.Select(l=>ReviewLine(l.Substring(13))));
             Require(plain.Contains("nihao\tSpace")&&plain.Contains("ceshi\t1")&&!plain.Contains("cancel")&&!plain.Contains("ii")&&!plain.Contains("你好")&&!plain.Contains("hspn")&&!plain.Contains("木"),"Only pinyin selections in the desktop reader");
+            Require(plain.Contains("yi\tSpace")&&!plain.Contains("phhhzz")&&!plain.Contains("钇"),"Filtered selection keeps only pinyin and the selection key");
         }
         string now=DateTime.Now.ToString("yyyyMMdd");
         var counter=At("stats",now.Substring(0,6)+".counts");

@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <WeaselIPC.h>
+#include <ResponseParser.h>
 #include <resource.h>
 #include <chrono>
 #include <algorithm>
@@ -45,13 +46,84 @@ int main(int argc,char** argv) {
     return true;
   };
   const std::string mode=argc>1?argv[1]:"";
+  if (mode=="filter") {
+    bool ok=true;
+    auto require=[&](bool value,const char* test) {
+      if(!value) {std::cerr<<"Failed: "<<test<<std::endl;ok=false;}
+    };
+    auto parse=[&](std::wstring r){
+      weasel::Context ctx;
+      weasel::Status status;
+      weasel::Config config;
+      weasel::UIStyle style;
+      weasel::ResponseParser parser(nullptr,&ctx,&status,&config,&style);
+      require(parser(r.data(),UINT(r.size())),"Candidate parser");
+      return ctx;
+    };
+    auto original=type("yi");
+    require(original.find(L"钇")==std::wstring::npos,"Rare character starts beyond the first page");
+    auto hint=parse(key(ibus::Tab));
+    require(handled && hint.strokes.find(L"n 捺/点")!=std::wstring::npos &&
+            hint.preedit.str==parse(original).preedit.str,"Hint is separate from pinyin");
+    key(ibus::Tab,ibus::RELEASE_MASK);
+    auto partial=parse(type("ph"));
+    require(partial.preedit.str==hint.preedit.str && partial.strokes==L"笔画　丿一" &&
+            std::any_of(partial.cinfo.candies.begin(),partial.cinfo.candies.end(),
+                [](const weasel::Text& word){return word.str==L"钇";}),"Filter all pages");
+    auto exact=parse(type("hhzz"));
+    require(exact.cinfo.candies.size()==1 && exact.cinfo.candies[0].str==L"钇" &&
+            exact.strokes==L"笔画　丿一一一乙乙","Complete code");
+    require(check(type("h 1"),L"无匹配"),"No fallback to unfiltered choice");
+    require(parse(key(ibus::BackSpace))==exact,"Correct last stroke");
+    require(key(ibus::Tab)==original,"Tab restores original order and cursor");
+    key('=');auto page=key(ibus::Down);
+    key(ibus::Tab);auto first=key('p');
+    require(key('=')!=first && key('-')==first,"Filtered page navigation");
+    require(key(ibus::Tab)==page,"Restore previous page and highlight");
+    client.ClearComposition();
+    type("yi");key(ibus::Tab);type("phhhzz");
+    require(check(key(' '),L"commit=钇"),"Use original Rime index for Space");
+    type("yi");key(ibus::Tab);
+    require(check(type("phhhzz1"),L"commit=钇"),"Number selection");
+    type("yi");key(ibus::Tab);type("phhhzz");
+    client.SelectCandidateOnCurrentPage(0);
+    require(check(key(ibus::Select),L"commit=钇"),"Mouse selection");
+    type("yi");key(ibus::Tab);
+    auto list=parse(type("ph"));
+    key(ibus::Down);
+    require(list.cinfo.candies.size()>1 &&
+            check(key(ibus::Return),L"commit="+list.cinfo.candies[1].str+L"\n"),"Arrow selection");
+    type("nihao");key(ibus::Tab);
+    require(check(type("zphzsh "),L"commit=你好"),"Filter a phrase by its last character");
+    type("shi");key(ibus::Tab);
+    auto none=parse(type("phhhzz"));
+    require(none.cinfo.empty() && none.strokes.find(L"无匹配")!=std::wstring::npos,
+            "Same strokes cannot return unrelated pinyin");
+    auto longCode=parse(type(std::string(58,'s')));
+    require(longCode.strokes.find(std::wstring(58,L'丨'))!=std::wstring::npos,
+            "Keep all 64 strokes");
+    require(parse(key(ibus::Escape)).strokes.empty(),"Escape leaves filter");
+    client.ClearComposition();
+    type("ni");key(ibus::Tab);type("ps");key(ibus::Tab);
+    require(check(type("hao "),L"commit=你好"),"Continue typing after restoring pinyin");
+    type("yi");key(ibus::Tab);type("ph");client.ClearComposition();
+    require(check(type("nihao "),L"commit=你好"),"Clear filter with composition");
+    type("ii");
+    require(key(ibus::Tab).find(L"ctx.strokes=")==std::wstring::npos,"Keep statistics command");
+    client.EndSession();
+    return ok?0:10;
+  }
   if (mode=="tab-off" || mode=="tab-ascii") {
     auto response=key(ibus::Tab);
     bool ok=!handled && check(response,L"status.composing=0");
     if (mode=="tab-ascii")
       ok=check(response,L"status.ascii_mode=1") && ok;
-    else
+    else {
+      type("nihao");
+      ok=key(ibus::Tab).find(L"ctx.strokes=")==std::wstring::npos && ok;
+      client.ClearComposition();
       ok=check(type("`hspn "),L"commit=木") && ok;
+    }
     client.EndSession();
     return ok?0:7;
   }
@@ -118,37 +190,40 @@ int main(int argc,char** argv) {
     type("hs");client.FocusOut();client.FocusIn();
     require(check(type("nihao "),L"commit=你好"),"Focus change");
     type("nihao");
-    require(check(key(ibus::Tab),L"ctx.preedit=ni"),"Pinyin navigation");
+    require(check(key(ibus::Tab),L"ctx.strokes=笔画"),"Pinyin filtering");
     client.ClearComposition();
     key(ibus::F4);
-    require(key(ibus::Tab).find(L"ctx.preedit=笔画")==std::wstring::npos,"Scheme menu");
+    auto menu=key(ibus::Tab);
+    require(menu.find(L"ctx.preedit=笔画")==std::wstring::npos &&
+            menu.find(L"ctx.strokes=")==std::wstring::npos,"Scheme menu");
     key(ibus::Escape);
     client.EndSession();
     return ok?0:8;
   }
-  auto benchmark=[&](bool stroke) {
+  auto benchmark=[&](bool stroke,bool filtered=false) {
     const char* codes[]={"hspn","szhs","nppn","szhh"};
     const wchar_t* words[]={L"木",L"中",L"火",L"日"};
     std::vector<double> times;
-    times.reserve(600);
+    times.reserve(filtered?1000:600);
     for(int i=0;i<100;++i) {
-      std::string sequence=stroke?std::string("\t")+codes[i%4]+" ":"nihao ";
+      std::string sequence=filtered?"yi\tphhhzz ":stroke?std::string("\t")+codes[i%4]+" ":"nihao ";
       std::wstring result;
       for(auto c:sequence) {
         auto now=std::chrono::steady_clock::now();
         result=key(c=='\t'?ibus::Tab:c);
         times.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-now).count());
       }
-      std::wstring expected=std::wstring(L"commit=")+(stroke?words[i%4]:L"你好")+L"\n";
+      std::wstring expected=std::wstring(L"commit=")+(filtered?L"钇":stroke?words[i%4]:L"你好")+L"\n";
       if(result.find(expected)==std::wstring::npos) return check(result,expected);
     }
     std::sort(times.begin(),times.end());
-    std::cout<<(stroke?"Stroke":"Pinyin")<<" 600 IPC keys in ms: p50="<<times[300]
-             <<" p95="<<times[570]<<" p99="<<times[594]<<" max="<<times.back()<<"\n";
+    auto n=times.size();
+    std::cout<<(filtered?"Pinyin + stroke":stroke?"Stroke":"Pinyin")<<" "<<n<<" IPC keys in ms: p50="<<times[n/2]
+             <<" p95="<<times[n*95/100]<<" p99="<<times[n*99/100]<<" max="<<times.back()<<"\n";
     return true;
   };
   if(mode=="stroke-benchmark") {
-    bool ok=benchmark(true);
+    bool ok=benchmark(true) && benchmark(false,true);
     client.EndSession();
     return ok?0:9;
   }
@@ -179,6 +254,8 @@ int main(int argc,char** argv) {
     type("cancel");key(0xff1b);
     key(ibus::Tab);
     ok=check(type("hspn "),L"commit=木") && ok;
+    type("yi");key(ibus::Tab);
+    ok=check(type("phhhzz "),L"commit=钇") && ok;
   }
   if(argc>1 && std::string(argv[1])=="custom") {
     ok=check(type("eimetest"),L"EIME 测试短语") && ok;

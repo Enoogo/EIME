@@ -228,6 +228,7 @@ void VHorizontalLayout::DoLayout(CDCHandle dc, PDWR pDWR) {
 
   _highlightRect = _candidateRects[id];
   _contentSize.SetSize(width + offsetX, height + offsetY);
+  AddStrokeColumn(pDWR);
 
   // calc page indicator
   if (page_en && candidates_count && !_style.inline_preedit) {
@@ -513,6 +514,7 @@ void VHorizontalLayout::DoLayoutWithWrap(CDCHandle dc, PDWR pDWR) {
   _highlightRect = _candidateRects[id];
   UpdateStatusIconLayout(&width, &height);
   _contentSize.SetSize(width + 2 * offsetX, height + offsetY);
+  AddStrokeColumn(pDWR);
   _contentRect.SetRect(0, 0, _contentSize.cx, _contentSize.cy);
 
   // calc page indicator

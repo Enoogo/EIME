@@ -92,6 +92,7 @@ python build/release.py
 | `python tests/engine.py` | 用全新 APPDATA 验证部署、候选、上屏、查询、计数和拼音、笔画按键往返时间 |
 | `python tests/interaction.py` | 先跑旧数据、快速计数、选词解码、写入冲突测试，再打开隔离的隐藏 WPF 测试窗，编辑词库及偏好，部署后由真实引擎确认 |
 | `python tests/preview.py` | 用确定的模拟数据生成用户文档截图。需有交互式桌面 |
+| `python tests/stroke_preview.py` | 在一次性用户目录输入拼音和笔画，用原生候选窗渲染三步截图，检查长笔顺和嵌入式模式 |
 | `python build/package.py` | 从已经生成的正式文件按白名单制作安装包，解包验证并写 SHA-256 |
 | `python build/release.py` | 本地全流程，不会推送或发布 |
 
@@ -124,9 +125,9 @@ python build/release.py
 ### 1.2.0 选址与存储检查
 
 - `installer/Location.cs` 由构建机自带的 .NET Framework 编译器生成 `out/EimeLocation.exe`。安装器将其放入临时插件目录。打包后也会验证该文件的 SHA-256。
-- 静默部署可在一次性测试机上执行 `EIME-1.3.3-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
+- 静默部署可在一次性测试机上执行 `EIME-1.3.4-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
 - 运行 `python tests/interaction.py` 会核对存储分类、时间戳大小、分配空间、路径句柄和图表颜色。`python tests/preview.py` 会刷新存储总览和明细截图。预览报告对本机路径做替换，仍需人工检查。
-- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.3.2 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
+- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.3.3 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
 
 ### 1.2.2 发布者和测试
 
@@ -147,6 +148,12 @@ python build/release.py
 运行 `tests/regression.py` 检查旧配置、空闲 Tab、组合键、英文状态、拼音导航、未命中、退格、翻页、候选选择和焦点切换。然后运行 `tests/interaction.py`，确认设置开关保存并部署后能放行 Tab，手动反引号依旧可用。检查左栏七项按钮的上下边距各为 3 DIP，确保容得下焦点描边。`tests/preview.py` 同时生成 `Pictures/stroke.png` 笔顺图和 `Pictures/shortcuts.png` 快捷键分组截图。
 
 发布前用 `tests/engine.py` 验证两种客户端的笔画基准和累计数字。更新 Weasel 数据时复核 `stroke.dict.yaml` 的最长笔顺、四组测试字及默认反查前缀。部署后应有非空的 `stroke.table.bin` 和 `stroke.prism.bin`。
+
+### 1.3.4 拼音加笔画
+
+在 `tests/regression.py` 中验证 `yi` 的首屏没有“钇”、Tab 后按笔顺可以选出它、跨页恢复和退格纠错。输入法原始拼音在筛选过程中应保持不变。核对无匹配时的空格、数字键、鼠标选字和 `nihao` 末字筛选。确认关闭开关后两种 Tab 入口都关闭。`tests/engine.py` 在 x86 和 x64 客户端分别测量 1,000 次辅助按键，检查累计字数和键数。
+
+`tests/stroke_preview.py` 仅在测试编译时启用 `EIME_PANEL_PREVIEW`。它从一次性服务读取候选，使用正式布局和绘制代码，直接导出离屏位图，不截取桌面。检查 `pinyin-yi.png`、`pinyin-filter.png` 和 `pinyin-y.png` 中的右上角笔画、序号和简体字。更换词典后请同步核对文档中的示例顺序。
 
 ## 8　进一步完善
 

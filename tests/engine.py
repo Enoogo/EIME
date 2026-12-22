@@ -48,7 +48,8 @@ def engine(app=APP):
             print('Server exit:',proc.wait(timeout=15))
     counts=[list(map(int,l.split())) for p in (folder/'EIME/stats').glob('*.counts') for l in p.read_text().splitlines()]
     print('Counts:',counts)
-    # Each client commits 100 more characters from 400 strokes. Tab is a command.
-    assert sum(r[1] for r in counts)==204+2*100
-    assert sum(r[2]-r[3] for r in counts)==524+2*400
+    # Each client adds 100 standalone and 100 filtered characters.
+    # Count strokes and pinyin once each. Tab and selection keys are commands.
+    assert sum(r[1] for r in counts)==204+2*200
+    assert sum(r[2]-r[3] for r in counts)==524+2*(400+800)
 if __name__=='__main__':engine(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else APP)

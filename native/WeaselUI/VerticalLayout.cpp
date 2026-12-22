@@ -63,6 +63,7 @@ void weasel::VerticalLayout::DoLayout(CDCHandle dc, PDWR pDWR) {
     _preeditRect.OffsetRect(offsetX, offsetY);
   }
 
+  ReserveStrokes(pDWR, width, height, pgw, false);
   /* Auxiliary */
   if (!_context.aux.str.empty()) {
     size = GetPreeditSize(dc, _context.aux, pDWR->pPreeditTextFormat, pDWR);
@@ -227,6 +228,7 @@ void weasel::VerticalLayout::DoLayout(CDCHandle dc, PDWR pDWR) {
       _nextPageRect.OffsetRect(-STATUS_ICON_SIZE, 0);
     }
   }
+  AlignStrokes();
   // calc roundings start
   _contentRect.SetRect(0, 0, _contentSize.cx, _contentSize.cy);
   // background rect prepare for Hemispherical calculation

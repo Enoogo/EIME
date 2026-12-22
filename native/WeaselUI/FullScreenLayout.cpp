@@ -54,6 +54,8 @@ void weasel::FullScreenLayout::DoLayout(CDCHandle dc, PDWR pDWR) {
   _preeditRect.OffsetRect(offsetx, offsety);
   _auxiliaryRect = m_layout->GetAuxiliaryRect();
   _auxiliaryRect.OffsetRect(offsetx, offsety);
+  strokeRect = m_layout->strokeRect;
+  strokeRect.OffsetRect(offsetx, offsety);
   _highlightRect = m_layout->GetHighlightRect();
   _highlightRect.OffsetRect(offsetx, offsety);
 

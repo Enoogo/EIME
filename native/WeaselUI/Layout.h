@@ -104,6 +104,8 @@ class Layout {
 
   int offsetX = 0;
   int offsetY = 0;
+  CRect strokeRect{0, 0, 0, 0};
+  std::wstring strokeText;
   int mark_width = 4;
   int mark_gap = 8;
   int mark_height = 0;

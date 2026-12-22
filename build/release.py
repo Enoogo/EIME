@@ -19,6 +19,7 @@ def build():
     run([sys.executable,'tests/regression.py'])
     run([sys.executable,'tests/interaction.py'])
     run([sys.executable,'tests/preview.py'])
+    run([sys.executable,'tests/stroke_preview.py'])
     package()
     exe=Path((OUT/'verified.txt').read_text(encoding='utf-8'))
     run([sys.executable,'tests/unicode_path.py',exe])
