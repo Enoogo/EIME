@@ -3,7 +3,7 @@ from pathlib import Path
 import sys,shutil,subprocess,os
 from native import ROOT,TOOLS,APP,OUT,main,run
 from desktop import desktop
-from package import package
+from package import package,shared_data
 
 def build():
     import pefile  # check the metadata test dependency before compiling
@@ -11,7 +11,7 @@ def build():
     if not (TOOLS/'rimedll/rime.dll').exists():raise SystemExit('Run python build/bootstrap.py first.')
     APP.mkdir(parents=True,exist_ok=True)
     shutil.copyfile(TOOLS/'rimedll/rime.dll',APP/'rime.dll')
-    shutil.copytree(TOOLS/'reference/data',APP/'data',dirs_exist_ok=True,ignore=shutil.ignore_patterns('preview'))
+    shared_data(APP/'data')
     desktop()
     main()
     run([sys.executable,'tests/wizard.py'])

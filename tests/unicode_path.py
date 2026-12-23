@@ -14,10 +14,17 @@ def verify(app=APP):
     user=Path(env['APPDATA'])/'EIME'
     print('Deployer exit',deploy.returncode,'files',len(list(user.glob('*'))),'compiled',len(list((user/'build').glob('*'))))
     assert deploy.returncode==0
+    # This is a disposable copy. Once deployed, neither stroke mode may
+    # reopen the source dictionary or require a second full index.
+    for name in ('stroke.prism.bin','stroke.table.bin','stroke.reverse.bin'):
+        assert (user/'build'/name).stat().st_size>0
+    (target/'data/stroke.dict.yaml').rename(folder/'source-after-deployment.yaml')
     exe=probe('x64')
     server=subprocess.Popen([target/'EimeServer.exe'],cwd=target,env=env,creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         subprocess.run([exe,'standard'],cwd=target,env=env,check=True,timeout=45)
+        subprocess.run([exe,'no-tab'],cwd=target,env=env,check=True,timeout=45)
+        print('Both backtick modes work using deployed indexes alone')
     finally:
         if server.poll() is None:
             subprocess.run([target/'EimeServer.exe','/q'],cwd=target,env=env,check=True,timeout=15)

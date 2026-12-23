@@ -70,7 +70,7 @@ int main() {
   ui.UpdateInputPosition(RECT{100,100,101,120});
   auto type=[&](const std::string& keys,const wchar_t* file){
     for(auto c:keys) {
-      Require(client.ProcessKeyEvent(KeyEvent(c=='\t'?ibus::Tab:c,0)),"Input failed");
+      Require(client.ProcessKeyEvent(KeyEvent(c,0)),"Input failed");
       read();
     }
     shot=file;
@@ -78,7 +78,7 @@ int main() {
     Require(!shot,"Missing redraw");
   };
   type("yi",L"pinyin-yi.png");
-  type("\tphhh",L"pinyin-filter.png");
+  type("`phhh",L"pinyin-filter.png");
   Require(std::any_of(ctx.cinfo.candies.begin(),ctx.cinfo.candies.end(),
       [](const Text& t){return t.str==L"钇";}),"Missing filtered character");
   type("zz",L"pinyin-y.png");

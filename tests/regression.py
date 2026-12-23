@@ -30,22 +30,26 @@ def main():
         query('disabled')
         query("digit-off")
         schema=user/"luna_pinyin_simp.custom.yaml"
-        # Existing 1.3.2 profiles do not have the new setting.
-        legacy=schema.read_text(encoding='utf8').replace("  eime/stroke_tab: true\n","")
-        schema.write_text(legacy+"\n  eime/digit: true\n",encoding='utf8')
-        run([APP/'EimeDeploy.exe','/quiet'],folder,env)
-        query("digit-on")
-        query("filter")
-        query("strokes")
-        with schema.open("a",encoding='utf8') as f:f.write("  eime/stroke_tab: false\n")
-        run([APP/'EimeDeploy.exe','/quiet'],folder,env)
-        query("tab-off")
-        schema.write_text(legacy,encoding='utf8')
+        source=schema.read_text(encoding='utf8')
+        assert 'stroke_tab' not in source
+        # Preserve 1.3.3/1.3.4 patches on upgrade. Neither legacy setting
+        # may capture Tab or prevent backtick from working.
+        for old in ('true','false'):
+            patch=source+"\n  eime/digit: true\n  eime/stroke_tab: "+old+"\n"
+            schema.write_text(patch,encoding='utf8')
+            run([APP/'EimeDeploy.exe','/quiet'],folder,env)
+            assert schema.read_text(encoding='utf8')==patch
+            query("digit-on")
+            if old=='true':
+                query("filter")
+                query("strokes")
+            query("no-tab")
+        schema.write_text(source,encoding='utf8')
         weasel=user/'weasel.custom.yaml'
         original_style=weasel.read_text(encoding='utf8')
         weasel.write_text(original_style+"\n  app_options/probe.exe/ascii_mode: true\n",encoding='utf8')
         run([APP/'EimeDeploy.exe','/quiet'],folder,env)
-        query("tab-ascii")
+        query("ascii")
         weasel.write_text(original_style,encoding='utf8')
         time.sleep(2.4)
         assert daily[0].read_bytes()==original

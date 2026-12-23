@@ -53,7 +53,7 @@ sealed partial class Studio {
     }
     // README illustration. Highlight the new stroke over the preceding ones.
     FrameworkElement StrokeGuide(){
-        string[] codes={"Tab","h","s","p","n","空格"};
+        string[] codes={"反引号","h","s","p","n","空格"};
         string[] names={"进入笔画","横","竖","撇","捺","选中首字"};
         string[] paths={"M16,36 L84,36","M50,13 L50,87","M49,37 Q37,63 13,77","M53,38 Q67,64 87,76"};
         var cells=new UniformGrid{Rows=1,Columns=6,Margin=new Thickness(16,14,16,18)};
@@ -123,7 +123,7 @@ sealed partial class Studio {
             Require(KeyStrip.KeyLabel(line,1,false,out consumed)==digit.ToString()&&consumed==1,"Independent digit keycap "+digit);
         }
         var p=Preferences();
-        Require((bool)p["strokeTab"],"Tab stroke lookup defaults on without a saved preference");
+        Require(!p.ContainsKey("strokeTab"),"No Tab shortcut in new preferences");
         p["strokeTab"]=false;
         p["pageSize"]=7;p["horizontal"]=true;p["right"]="commit_code";p["theme"]="azure";p["digit"]=true;
         p["n_l_bufen"]=true;p["margin_x"]=21;p["extra"]="{\"weasel\":{\"style/layout/margin_y\":17}}";
@@ -132,7 +132,8 @@ sealed partial class Studio {
         string fixedText=Table(ParseList(Read(At(dictFiles[1])),true,true))+"EIME 测试短语\teimetest\t10000\n";
         foreach(var x in DictionaryFiles(learn,fixedText))files[x.Key]=x.Value;
         await SaveChanges(files,Revision(Snapshot()));
-        Require(!(bool)Preferences()["strokeTab"],"Tab preference survives a reload");
+        Require(!Preferences().ContainsKey("strokeTab")&&!Read(At("preferences.json")).Contains("strokeTab"),
+            "Obsolete stroke shortcut is removed on save");
         var first=History()[0];DeleteBackup(first);Require(!History().Contains(first),"Delete single backup");
         string file=At("stats","utc-offset.txt");Atomic(file,"480");
         Require(Offset()==480&&Math.Abs((StatisticalNow()-DateTime.UtcNow).TotalMinutes-480)<.1,"Persistent time offset");

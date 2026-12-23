@@ -62,10 +62,10 @@ int main(int argc,char** argv) {
     };
     auto original=type("yi");
     require(original.find(L"钇")==std::wstring::npos,"Rare character starts beyond the first page");
-    auto hint=parse(key(ibus::Tab));
+    auto hint=parse(key(ibus::grave));
     require(handled && hint.strokes.find(L"n 捺/点")!=std::wstring::npos &&
             hint.preedit.str==parse(original).preedit.str,"Hint is separate from pinyin");
-    key(ibus::Tab,ibus::RELEASE_MASK);
+    key(ibus::grave,ibus::RELEASE_MASK);
     auto partial=parse(type("ph"));
     require(partial.preedit.str==hint.preedit.str && partial.strokes==L"笔画　丿一" &&
             std::any_of(partial.cinfo.candies.begin(),partial.cinfo.candies.end(),
@@ -75,27 +75,27 @@ int main(int argc,char** argv) {
             exact.strokes==L"笔画　丿一一一乙乙","Complete code");
     require(check(type("h 1"),L"无匹配"),"No fallback to unfiltered choice");
     require(parse(key(ibus::BackSpace))==exact,"Correct last stroke");
-    require(key(ibus::Tab)==original,"Tab restores original order and cursor");
+    require(key(ibus::grave)==original,"Backtick restores original order and cursor");
     key('=');auto page=key(ibus::Down);
-    key(ibus::Tab);auto first=key('p');
+    key(ibus::grave);auto first=key('p');
     require(key('=')!=first && key('-')==first,"Filtered page navigation");
-    require(key(ibus::Tab)==page,"Restore previous page and highlight");
+    require(key(ibus::grave)==page,"Restore previous page and highlight");
     client.ClearComposition();
-    type("yi");key(ibus::Tab);type("phhhzz");
+    type("yi");key(ibus::grave);type("phhhzz");
     require(check(key(' '),L"commit=钇"),"Use original Rime index for Space");
-    type("yi");key(ibus::Tab);
+    type("yi");key(ibus::grave);
     require(check(type("phhhzz1"),L"commit=钇"),"Number selection");
-    type("yi");key(ibus::Tab);type("phhhzz");
+    type("yi");key(ibus::grave);type("phhhzz");
     client.SelectCandidateOnCurrentPage(0);
     require(check(key(ibus::Select),L"commit=钇"),"Mouse selection");
-    type("yi");key(ibus::Tab);
+    type("yi");key(ibus::grave);
     auto list=parse(type("ph"));
     key(ibus::Down);
     require(list.cinfo.candies.size()>1 &&
             check(key(ibus::Return),L"commit="+list.cinfo.candies[1].str+L"\n"),"Arrow selection");
-    type("nihao");key(ibus::Tab);
+    type("nihao");key(ibus::grave);
     require(check(type("zphzsh "),L"commit=你好"),"Filter a phrase by its last character");
-    type("shi");key(ibus::Tab);
+    type("shi");key(ibus::grave);
     auto none=parse(type("phhhzz"));
     require(none.cinfo.empty() && none.strokes.find(L"无匹配")!=std::wstring::npos,
             "Same strokes cannot return unrelated pinyin");
@@ -104,25 +104,30 @@ int main(int argc,char** argv) {
             "Keep all 64 strokes");
     require(parse(key(ibus::Escape)).strokes.empty(),"Escape leaves filter");
     client.ClearComposition();
-    type("ni");key(ibus::Tab);type("ps");key(ibus::Tab);
+    type("ni");key(ibus::grave);type("ps");key(ibus::grave);
     require(check(type("hao "),L"commit=你好"),"Continue typing after restoring pinyin");
-    type("yi");key(ibus::Tab);type("ph");client.ClearComposition();
+    type("yi");key(ibus::grave);type("ph");client.ClearComposition();
     require(check(type("nihao "),L"commit=你好"),"Clear filter with composition");
     type("ii");
-    require(key(ibus::Tab).find(L"ctx.strokes=")==std::wstring::npos,"Keep statistics command");
+    require(key(ibus::grave).find(L"ctx.strokes=")==std::wstring::npos,"Keep statistics command");
     client.EndSession();
     return ok?0:10;
   }
-  if (mode=="tab-off" || mode=="tab-ascii") {
+  if (mode=="no-tab" || mode=="ascii") {
     auto response=key(ibus::Tab);
     bool ok=!handled && check(response,L"status.composing=0");
-    if (mode=="tab-ascii")
-      ok=check(response,L"status.ascii_mode=1") && ok;
-    else {
+    if (mode=="ascii") {
+      response=key(ibus::grave);
+      ok=check(response,L"status.ascii_mode=1") &&
+         check(response,L"status.composing=0") && response.find(L"笔画")==std::wstring::npos && ok;
+    } else {
       type("nihao");
-      ok=key(ibus::Tab).find(L"ctx.strokes=")==std::wstring::npos && ok;
+      auto tab=key(ibus::Tab);
+      ok=tab.find(L"ctx.strokes=")==std::wstring::npos &&
+         tab.find(L"笔画")==std::wstring::npos && ok;
       client.ClearComposition();
       ok=check(type("`hspn "),L"commit=木") && ok;
+      ok=check(type("yi`phhhzz "),L"commit=钇") && ok;
     }
     client.EndSession();
     return ok?0:7;
@@ -133,19 +138,26 @@ int main(int argc,char** argv) {
       if (!value) {std::cerr<<"Failed: "<<test<<std::endl;ok=false;}
     };
     auto start=[&]() {
-      auto r=key(ibus::Tab);
+      auto r=key(ibus::grave);
       require(handled && r.find(L"ctx.cand=")==std::wstring::npos &&
               r.find(L"h 横　s 竖　p 撇　n 捺/点　z 折")!=std::wstring::npos,
               "Five-key hint without punctuation");
-      key(ibus::Tab,ibus::RELEASE_MASK);
+      key(ibus::grave,ibus::RELEASE_MASK);
     };
     for (int mask:{ibus::SHIFT_MASK,ibus::CONTROL_MASK,ibus::ALT_MASK,ibus::RELEASE_MASK}) {
       auto r=key(ibus::Tab,mask);
       require(!handled && r.find(L"status.composing=0")!=std::wstring::npos,"Modified Tab or release");
+      // Shift+grave is a tilde on the default keyboard. Let Rime handle
+      // configurable shortcuts and punctuation without entering our modes.
+      r=key(mask==ibus::SHIFT_MASK?'~':ibus::grave,mask);
+      require(r.find(L"ctx.strokes=")==std::wstring::npos &&
+              r.find(L"h 横　s 竖")==std::wstring::npos,"Modified backtick or release");
+      client.ClearComposition();
     }
     start();
-    auto tab=key(ibus::Tab);
-    require(!handled && tab.find(L"status.composing=0")!=std::wstring::npos,"Pass second Tab through");
+    auto cancelled=key(ibus::grave);
+    require(handled && cancelled.find(L"status.composing=0")!=std::wstring::npos &&
+            cancelled.find(L"commit=")==std::wstring::npos,"Second backtick closes lookup");
     start();
     require(check(key(ibus::BackSpace),L"status.composing=0"),"Empty backspace");
     start();
@@ -190,10 +202,10 @@ int main(int argc,char** argv) {
     type("hs");client.FocusOut();client.FocusIn();
     require(check(type("nihao "),L"commit=你好"),"Focus change");
     type("nihao");
-    require(check(key(ibus::Tab),L"ctx.strokes=笔画"),"Pinyin filtering");
+    require(check(key(ibus::grave),L"ctx.strokes=笔画"),"Pinyin filtering");
     client.ClearComposition();
     key(ibus::F4);
-    auto menu=key(ibus::Tab);
+    auto menu=key(ibus::grave);
     require(menu.find(L"ctx.preedit=笔画")==std::wstring::npos &&
             menu.find(L"ctx.strokes=")==std::wstring::npos,"Scheme menu");
     key(ibus::Escape);
@@ -206,11 +218,11 @@ int main(int argc,char** argv) {
     std::vector<double> times;
     times.reserve(filtered?1000:600);
     for(int i=0;i<100;++i) {
-      std::string sequence=filtered?"yi\tphhhzz ":stroke?std::string("\t")+codes[i%4]+" ":"nihao ";
+      std::string sequence=filtered?"yi`phhhzz ":stroke?std::string("`")+codes[i%4]+" ":"nihao ";
       std::wstring result;
       for(auto c:sequence) {
         auto now=std::chrono::steady_clock::now();
-        result=key(c=='\t'?ibus::Tab:c);
+        result=key(c);
         times.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-now).count());
       }
       std::wstring expected=std::wstring(L"commit=")+(filtered?L"钇":stroke?words[i%4]:L"你好")+L"\n";
@@ -252,9 +264,9 @@ int main(int argc,char** argv) {
   if(argc>1 && std::string(argv[1])=="review") {
     type("ceshi"); ok=check(key('1'),L"commit=测试") && ok;
     type("cancel");key(0xff1b);
-    key(ibus::Tab);
+    key(ibus::grave);
     ok=check(type("hspn "),L"commit=木") && ok;
-    type("yi");key(ibus::Tab);
+    type("yi");key(ibus::grave);
     ok=check(type("phhhzz "),L"commit=钇") && ok;
   }
   if(argc>1 && std::string(argv[1])=="custom") {

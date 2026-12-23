@@ -6,6 +6,15 @@ from branding import PUBLISHER,assembly
 DIST=ROOT/'dist'
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+def shared_data(dest):
+    """Keep the hook in shared data so upgrades need no user patch rewrites."""
+    shutil.copytree(TOOLS/'reference/data',dest,dirs_exist_ok=True,ignore=shutil.ignore_patterns('preview'))
+    (dest/'lua').mkdir(exist_ok=True)
+    shutil.copyfile(ROOT/'shared/lua/eime_stroke.lua',dest/'lua/eime_stroke.lua')
+    with (dest/'luna_pinyin_simp.schema.yaml').open('a',encoding='utf-8',newline='\n') as schema:
+        schema.write('\n# EIME: query the deployed stroke dictionary from the active menu.\n'
+                     'engine:\n  processors/+:\n    - lua_processor@*eime_stroke\n')
+
 def package():
     os.chdir(ROOT)
     assert re.fullmatch(r'\d+\.\d+\.\d+',VERSION)
@@ -25,7 +34,9 @@ def package():
     assert digest(payload/'rime.dll')=='2d8f1bc3737635a11d9fb1bfca4dc9e70533633930a8a0142a81ca879c39c45b'
     for d in ['defaults','licenses','examples','Pictures']:
         shutil.copytree(ROOT/d,payload/d)
-    shutil.copytree(TOOLS/'reference/data',payload/'data',ignore=shutil.ignore_patterns('preview'))
+    shared_data(payload/'data')
+    assert len(list(payload.rglob('stroke.dict.yaml')))==1
+    assert not list(payload.rglob('stroke.*.bin'))
     for name in ['README.md','TECHNICAL.md','NOTICE.md','HANDOVER.md']:
         if (ROOT/name).exists():shutil.copyfile(ROOT/name,payload/name)
     shutil.copyfile(ROOT/'LICENSE',payload/'LICENSE')
@@ -44,7 +55,7 @@ def package():
     legacy=[Path(x) for x in (ROOT/'installer/legacy-files.txt').read_text().splitlines()]
     assert all(not x.is_absolute() and '..' not in x.parts for x in legacy)
     with (OUT/'previous.nsh').open('w',encoding='utf-8-sig') as f:
-        for v in ['1.0.0','1.0.1','1.1.0','1.2.0','1.2.1','1.2.2','1.3.0','1.3.1','1.3.2','1.3.3']:
+        for v in ['1.0.0','1.0.1','1.1.0','1.2.0','1.2.1','1.2.2','1.3.0','1.3.1','1.3.2','1.3.3','1.3.4']:
             assert v!=VERSION
             prefix='${ROOT}\\v'+v
             print(f'  IfFileExists "{prefix}\\EimeServer.exe" 0 end_{v.replace(".","_")}',file=f)

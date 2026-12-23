@@ -122,7 +122,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   static std::string m_message_label;
   static std::string m_option_name;
   bool m_numeric_punctuation = false;
-  bool m_stroke_tab = false;
+  bool m_stroke_lookup = false;
   SessionStatusMap m_session_status_map;
   bool m_current_dark_mode;
   bool m_global_ascii_mode;

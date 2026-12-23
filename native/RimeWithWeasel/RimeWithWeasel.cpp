@@ -140,6 +140,9 @@ void RimeWithWeaselHandler::_Setup() {
   weasel_traits.distribution_code_name = WEASEL_CODE_NAME;
   weasel_traits.distribution_version = WEASEL_VERSION;
   weasel_traits.app_name = "rime.eime";
+  // Rime logs every property update at INFO. Keep typing off that log
+  // path, while retaining warnings, errors and the separate deployer log.
+  weasel_traits.min_log_level = 1;
   std::string log_dir = WeaselLogPath().u8string();
   weasel_traits.log_dir = log_dir.c_str();
   rime_api->setup(&weasel_traits);
@@ -168,7 +171,7 @@ void RimeWithWeaselHandler::Initialize() {
   usage::start(WeaselUserDataPath());
   RimeConfig luna = {NULL};
   m_numeric_punctuation = false;
-  m_stroke_tab = false;
+  m_stroke_lookup = false;
   if (rime_api->schema_open("luna_pinyin_simp", &luna)) {
     Bool enabled = False;
     char legacy[16]{};
@@ -176,17 +179,14 @@ void RimeWithWeaselHandler::Initialize() {
       m_numeric_punctuation = !!enabled;
     else if (rime_api->config_get_string(&luna, "punctuator/digit_separators", legacy, sizeof(legacy)))
       m_numeric_punctuation = !strcmp(legacy, ",.");
-    // Older profiles have no switch. Leave custom reverse-lookup schemes alone.
-    Bool stroke_tab = True;
+    // Only take over the built-in stroke prefix, never a custom binding.
     char dictionary[64]{}, prefix[16]{};
-    m_stroke_tab = RIME_API_AVAILABLE(rime_api, set_input) &&
-        (!rime_api->config_get_bool(&luna, "eime/stroke_tab", &stroke_tab) || stroke_tab) &&
+    m_stroke_lookup = RIME_API_AVAILABLE(rime_api, set_input) &&
         rime_api->config_get_string(&luna, "reverse_lookup/dictionary", dictionary, sizeof(dictionary)) &&
         !strcmp(dictionary, "stroke") &&
         rime_api->config_get_string(&luna, "reverse_lookup/prefix", prefix, sizeof(prefix)) &&
         !strcmp(prefix, "`");
     rime_api->config_close(&luna);
-    if (m_stroke_tab) StrokeFilter::LoadIndex();
   }
 #if 0
   if (rime_api->start_maintenance(/*full_check = */ False)) {
@@ -356,8 +356,7 @@ bool BeginStrokeLookup(SessionStatus& state) {
   if (composing) {
     const char* input = rime_api->get_input(sid);
     if (!input || !*input || !strcmp(input, "ii") ||
-        input[strspn(input, "abcdefghijklmnopqrstuvwxyz'")] ||
-        !StrokeFilter::LoadIndex()) return false;
+        input[strspn(input, "abcdefghijklmnopqrstuvwxyz'")]) return false;
     RIME_STRUCT(RimeContext, ctx);
     if (!rime_api->get_context(sid, &ctx)) return false;
     if (ctx.menu.num_candidates && ctx.menu.page_size > 0)
@@ -370,110 +369,78 @@ bool BeginStrokeLookup(SessionStatus& state) {
   return state.stroke_lookup;
 }
 
-// Only intercept the auxiliary keys. The live composition, original menu
-// page and cursor all stay in librime until a real candidate is selected.
-bool FilterKey(SessionStatus& state, KeyEvent key) {
-  auto sid = state.session_id;
-  auto code = key.keycode;
-  auto& filter = *state.filter;
-  if (!key.mask && !rime_api->get_option(sid, "ascii_mode")) {
-    if (code == ibus::Tab || code == ibus::Escape ||
-        (code == ibus::BackSpace && !filter.filtering())) {
-      state.filter.reset();
-      return true;
-    }
-    if (code == ibus::BackSpace || (code >= 'a' && code <= 'z')) {
-      if ((code == ibus::BackSpace || strchr("hspnz", code)) &&
-          filter.Edit(rime_api, sid, code))
-        usage::stroke();
-      return true;
-    }
-    if (filter.filtering()) {
-      if (code >= ibus::KP_0 && code <= ibus::KP_9)
-        code = '0' + code - ibus::KP_0;
-      if (code == ibus::space || code == ibus::Return || code == ibus::KP_Enter ||
-          (code >= '0' && code <= '9')) {
-        size_t index = code >= '0' && code <= '9'
-                           ? (code == '0' ? 9 : code - '1') : filter.highlighted();
-        if (filter.Select(rime_api, sid, index)) state.filter.reset();
-        return true;
-      }
-      if (code == ibus::Up || code == ibus::Down) {
-        filter.Move(rime_api, sid, code == ibus::Up);
-        return true;
-      }
-      if (code == '-' || code == ',' || code == '[') code = ibus::Page_Up;
-      if (code == '=' || code == '.' || code == ']') code = ibus::Page_Down;
-      if (code == ibus::Page_Up || code == ibus::Page_Down) {
-        filter.ChangePage(rime_api, sid, code == ibus::Page_Up);
-        return true;
-      }
-    }
-  }
+// Both modes use the same keys. Only a standalone lookup owns the
+// composition. Closing the filter leaves the original pinyin menu intact.
+void EndStrokes(SessionStatus& state) {
   state.filter.reset();
-  return false;
+  if (state.stroke_lookup) {
+    state.stroke_lookup = false;
+    rime_api->clear_composition(state.session_id);
+  }
 }
 
-// Let Rime query its compiled stroke dictionary and manage the candidate page.
-// Never allow its internal prefix to be submitted as literal text.
 Bool StrokeKey(SessionStatus& state, KeyEvent key) {
   auto sid = state.session_id;
   auto code = key.keycode;
   const char* raw = rime_api->get_input(sid);
-  const bool has_prefix = raw && raw[0] == '`';
-  if (has_prefix && !key.mask && !rime_api->get_option(sid, "ascii_mode")) {
-    if (code == ibus::Tab || code == ibus::Escape ||
-        (code == ibus::BackSpace && !raw[1])) {
-      state.stroke_lookup = false;
-      bool pass_tab = code == ibus::Tab && !raw[1];
-      rime_api->clear_composition(sid);
-      return !pass_tab;  // Two Tabs still navigate a form or indent.
+  const bool standalone = state.stroke_lookup && raw && raw[0] == '`';
+  if (!key.mask && (standalone || state.filter) &&
+      !rime_api->get_option(sid, "ascii_mode")) {
+    const bool empty = standalone ? !raw[1] : !state.filtering();
+    if (code == ibus::grave || code == ibus::Escape ||
+        (code == ibus::BackSpace && empty)) {
+      EndStrokes(state);
+      return True;
     }
     if (code == ibus::BackSpace || (code >= 'a' && code <= 'z')) {
-      // The longest entry in the bundled stroke dictionary is 64 strokes.
-      if (code != ibus::BackSpace &&
-          (!strchr("hspnz", code) || strlen(raw + 1) >= 64)) return True;
-      return rime_api->process_key(sid, code, 0);
-    }
-    if (code >= ibus::KP_0 && code <= ibus::KP_9)
-      code = '0' + (code - ibus::KP_0);
-    if (code >= '0' && code <= '9') {
-      int index = code == '0' ? 9 : code - '1';
-      if (index < state.stroke_choices)
-        rime_api->select_candidate_on_current_page(sid, index);
+      if (code != ibus::BackSpace && !strchr("hspnz", code)) return True;
+      if (standalone) {
+        if (code != ibus::BackSpace && strlen(raw + 1) >= 64) return True;
+        return rime_api->process_key(sid, code, 0);
+      }
+      if (state.filter->Edit(rime_api, sid, code)) usage::stroke();
       return True;
     }
-    if (code == ibus::space || code == ibus::Return || code == ibus::KP_Enter) {
-      if (state.stroke_choices) rime_api->process_key(sid, ibus::space, 0);
-      return True;
-    }
-    if (code == '-' || code == ',' || code == '[') code = ibus::Page_Up;
-    if (code == '=' || code == '.' || code == ']') code = ibus::Page_Down;
-    if (code == ibus::Up || code == ibus::Down ||
-        code == ibus::Page_Up || code == ibus::Page_Down) {
-      if (state.stroke_choices) rime_api->process_key(sid, code, 0);
-      return True;
+    if (standalone || state.filtering()) {
+      if (code >= ibus::KP_0 && code <= ibus::KP_9)
+        code = '0' + code - ibus::KP_0;
+      bool digit = code >= '0' && code <= '9';
+      if (digit || code == ibus::space || code == ibus::Return || code == ibus::KP_Enter) {
+        size_t index = digit ? (code == '0' ? 9 : code - '1') : 0;
+        if (standalone) {
+          if (!digit && state.stroke_choices) rime_api->process_key(sid, ibus::space, 0);
+          else if (digit && index < size_t(state.stroke_choices))
+            rime_api->select_candidate_on_current_page(sid, index);
+        } else {
+          if (!digit) index = state.filter->highlighted();
+          if (state.filter->Select(rime_api, sid, index)) state.filter.reset();
+        }
+        return True;
+      }
+      if (code == '-' || code == ',' || code == '[') code = ibus::Page_Up;
+      if (code == '=' || code == '.' || code == ']') code = ibus::Page_Down;
+      if (code == ibus::Up || code == ibus::Down ||
+          code == ibus::Page_Up || code == ibus::Page_Down) {
+        if (standalone) {
+          if (state.stroke_choices) rime_api->process_key(sid, code, 0);
+        } else if (code == ibus::Up || code == ibus::Down) {
+          state.filter->Move(rime_api, sid, code == ibus::Up);
+        } else {
+          state.filter->ChangePage(rime_api, sid, code == ibus::Page_Up);
+        }
+        return True;
+      }
     }
   }
-  // End this single-character lookup before handing shortcuts back to Rime.
-  state.stroke_lookup = false;
-  if (has_prefix) rime_api->clear_composition(sid);
+  EndStrokes(state);
   return rime_api->process_key(sid, code, expand_ibus_modifier(key.mask));
 }
 
 std::wstring StrokePreedit(SessionStatus& state, const RimeContext& ctx) {
   const char* raw = rime_api->get_input(state.session_id);
-  if (!raw || raw[0] != '`' || !raw[1]) {
-    state.stroke_choices = 0;
-    return L"笔画　h 横　s 竖　p 撇　n 捺/点　z 折";
-  }
-  state.stroke_choices = ctx.menu.num_candidates;
-  std::wstring text = L"笔画　";
-  constexpr char keys[] = "hspnz";
-  for (auto p = raw + 1; *p; ++p)
-    if (auto pos = strchr(keys, *p)) text += L"一丨丿丶乙"[pos - keys];
-  if (!state.stroke_choices) text += L"　无匹配，按退格修改";
-  return text;
+  const char* code = raw && raw[0] == '`' ? raw + 1 : "";
+  state.stroke_choices = *code ? ctx.menu.num_candidates : 0;
+  return StrokeHint(code, state.stroke_choices > 0);
 }
 }  // namespace
 
@@ -508,17 +475,16 @@ BOOL RimeWithWeaselHandler::ProcessKeyEvent(KeyEvent keyEvent,
       }
     }
   }
+  bool started = keyEvent.keycode == ibus::grave && !keyEvent.mask &&
+                 m_stroke_lookup && !state.stroke_lookup && !state.filter &&
+                 BeginStrokeLookup(state);
   Bool handled = True;
-  if (keyEvent.keycode == ibus::Tab && !keyEvent.mask && m_stroke_tab &&
-      !state.stroke_lookup && !state.filter && BeginStrokeLookup(state)) {
-    // Tab changes modes without growing the input counters.
-  } else {
+  if (!started) {
     if (down) usage::before(rime_api, session_id, keyEvent.keycode);
-    if (!(down && state.filter && FilterKey(state, keyEvent)))
-      handled = down && state.stroke_lookup
-                    ? StrokeKey(state, keyEvent)
-                    : rime_api->process_key(session_id, keyEvent.keycode,
-                                            expand_ibus_modifier(keyEvent.mask));
+    handled = down && (state.stroke_lookup || state.filter)
+                  ? StrokeKey(state, keyEvent)
+                  : rime_api->process_key(session_id, keyEvent.keycode,
+                                          expand_ibus_modifier(keyEvent.mask));
     if (down) usage::after(rime_api, session_id);
   }
   // vim_mode when keydown only
@@ -628,11 +594,7 @@ void RimeWithWeaselHandler::FocusOut(DWORD param, WeaselSessionId ipc_id) {
   if (!m_disabled) {
     auto& state = get_session_status(ipc_id);
     state.after_digit = false;
-    state.filter.reset();
-    if (state.stroke_lookup) {
-      rime_api->clear_composition(state.session_id);
-      state.stroke_lookup = false;
-    }
+    EndStrokes(state);
   }
   DLOG(INFO) << "Focus out: ipc_id = " << ipc_id;
   if (m_ui)
@@ -977,14 +939,14 @@ bool RimeWithWeaselHandler::_ShowMessage(Context& ctx, Status& status) {
     else if (m_message_value == "failure") {
       if (GetThreadUILanguage() ==
           MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL))
-        tips = L"有錯誤，請查看日誌 %TEMP%\\rime.eime\\rime.eime.*.INFO";
+        tips = L"有錯誤，請查看日誌 %TEMP%\\rime.eime";
       else if (GetThreadUILanguage() ==
                MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED))
-        tips = L"有错误，请查看日志 %TEMP%\\rime.eime\\rime.eime.*.INFO";
+        tips = L"有错误，请查看日志 %TEMP%\\rime.eime";
       else
         tips =
             L"There is an error, please check the logs "
-            L"%TEMP%\\rime.eime\\rime.eime.*.INFO";
+            L"%TEMP%\\rime.eime";
     }
   } else if (m_message_type == "schema") {
     tips = /*L"【" + */ status.schema_name /* + L"】"*/;

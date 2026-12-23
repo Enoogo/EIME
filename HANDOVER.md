@@ -125,9 +125,9 @@ python build/release.py
 ### 1.2.0 选址与存储检查
 
 - `installer/Location.cs` 由构建机自带的 .NET Framework 编译器生成 `out/EimeLocation.exe`。安装器将其放入临时插件目录。打包后也会验证该文件的 SHA-256。
-- 静默部署可在一次性测试机上执行 `EIME-1.3.4-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
+- 静默部署可在一次性测试机上执行 `EIME-1.3.5-Windows-x64-Setup.exe /S /D=D:\应用程序\EIME`。NSIS 的 `/D=` 必须最后出现，整个目录值不要另加引号。日常安装直接在向导选择路径。切勿为了本机验证而注册、卸载或重启正在使用的输入法。
 - 运行 `python tests/interaction.py` 会核对存储分类、时间戳大小、分配空间、路径句柄和图表颜色。`python tests/preview.py` 会刷新存储总览和明细截图。预览报告对本机路径做替换，仍需人工检查。
-- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.3.3 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
+- Windows 工作流使用四台临时主机分别验证默认、自选路径、从 1.3.4 原地升级及换目录升级。注意核对中文路径、安装目录注册值、启动项、存储快捷方式、用户文件和卸载过程。升级基准来自已发布的正式包，更新基准时同时更新摘要。
 
 ### 1.2.2 发布者和测试
 
@@ -143,15 +143,14 @@ python build/release.py
 
 检查圆形日期按钮、非零极小色段、86,400 个分钟分组的滑块长度和两端。图表设置需要同时覆盖升级前无 render_keys 字段、开关持久化、已打开的明细窗口切换、数字 0–9、旧功能键、原文空格和时间戳精度。检查内存时在同一设置窗口切换所有页面、解锁分钟范围，反复展开单日和跨月明细与时间戳。使用进程峰值工作集，按 1 MB 等于 1,000,000 字节换算，单列私有提交量。屏幕、系统组件、DPI 和数据量会影响结果。
 
-### 1.3.3 笔画查字与导航
+### 1.3.5 反引号查字与索引检查
 
-运行 `tests/regression.py` 检查旧配置、空闲 Tab、组合键、英文状态、拼音导航、未命中、退格、翻页、候选选择和焦点切换。然后运行 `tests/interaction.py`，确认设置开关保存并部署后能放行 Tab，手动反引号依旧可用。检查左栏七项按钮的上下边距各为 3 DIP，确保容得下焦点描边。`tests/preview.py` 同时生成 `Pictures/stroke.png` 笔顺图和 `Pictures/shortcuts.png` 快捷键分组截图。
-
-发布前用 `tests/engine.py` 验证两种客户端的笔画基准和累计数字。更新 Weasel 数据时复核 `stroke.dict.yaml` 的最长笔顺、四组测试字及默认反查前缀。部署后应有非空的 `stroke.table.bin` 和 `stroke.prism.bin`。
-
-### 1.3.4 拼音加笔画
-
-在 `tests/regression.py` 中验证 `yi` 的首屏没有“钇”、Tab 后按笔顺可以选出它、跨页恢复和退格纠错。输入法原始拼音在筛选过程中应保持不变。核对无匹配时的空格、数字键、鼠标选字和 `nihao` 末字筛选。确认关闭开关后两种 Tab 入口都关闭。`tests/engine.py` 在 x86 和 x64 客户端分别测量 1,000 次辅助按键，检查累计字数和键数。
+- 按顺序运行 `tests/regression.py` 和 `tests/interaction.py`。分别模拟旧版 `eime/stroke_tab` 为 true 和 false，确认 Tab 不触发查字，反引号都能使用。保存偏好后检查已删除的开关不会重新出现。旧版源补丁只在正常保存时重写。
+- 检查 `yi` 的首屏没有“钇”，按反引号后补 `phhhzz` 可选中“钇”，退格可纠错，再按反引号能恢复原页和原高亮。核对无匹配、空格、数字键、鼠标选字和 `nihao` 末字筛选。没有拼音时，反引号加 `hspn` 应查到“木”。左栏七项按钮上下各留 3 DIP，容纳焦点描边。
+- `build/release.py` 和 `build/package.py` 共用 `shared_data` 准备内置方案与 Lua 扩展。单独迭代共享数据可运行 `python -c "import sys; sys.path.insert(0,'build'); from package import APP, shared_data; shared_data(APP/'data')"`。不要只把原版 data 目录复制到测试程序。
+- `tests/unicode_path.py` 会在临时程序副本部署后移开源词典，再启动隔离服务，检查两条路径都可依靠 Rime 已有的三个编译文件工作。不要在真实安装目录移走源词典，重新部署需要它。
+- 运行 `tests/engine.py` 核对 x86、x64 的 1,000 次拼音加笔画按键、累计字数与键数，确认输入服务没有逐笔写入属性变更日志。更换 Weasel 数据时复核 `stroke.dict.yaml` 的最长编码以及例字的笔顺。
+- `tests/preview.py` 生成 `Pictures/stroke.png` 笔顺图和 `Pictures/shortcuts.png` 快捷键截图。检查反引号键帽显示完整，截图中不应有 Tab 查字开关。
 
 `tests/stroke_preview.py` 仅在测试编译时启用 `EIME_PANEL_PREVIEW`。它从一次性服务读取候选，使用正式布局和绘制代码，直接导出离屏位图，不截取桌面。检查 `pinyin-yi.png`、`pinyin-filter.png` 和 `pinyin-y.png` 中的右上角笔画、序号和简体字。更换词典后请同步核对文档中的示例顺序。
 

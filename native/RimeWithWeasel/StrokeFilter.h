@@ -4,11 +4,12 @@
 #include <string>
 #include <vector>
 
+std::wstring StrokeHint(const char* code, bool matched);
+
 // A view over one live Rime menu. Never rewrite the pinyin or select a
 // candidate just to show a page. Dropping this view restores the original.
 class StrokeFilter {
  public:
-  static bool LoadIndex();
   explicit StrokeFilter(size_t page_size) : page_size_(page_size) {}
   bool filtering() const { return !prefix_.empty(); }
   std::wstring Hint() const;

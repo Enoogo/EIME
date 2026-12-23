@@ -23,6 +23,7 @@ sealed partial class Studio {
         var p=new Map();
         foreach(var group in Groups())foreach(object[] f in (object[])group[1])p[(string)f[0]]=f[2];
         if(!reset&&!string.IsNullOrWhiteSpace(Read(At("preferences.json"))))foreach(var x in json.Deserialize<Map>(Read(At("preferences.json"))))p[x.Key]=x.Value;
+        p.Remove("strokeTab"); // Retired in 1.3.5. Do not re-export an old switch.
         p["count"]=Read(At("counting.txt")).Trim()!="off";
         p["timestamp"]=!Regex.IsMatch(Read(At("settings.yaml")),@"(?m)^keylog_timestamp:\s*false");
         return p;
@@ -33,6 +34,7 @@ sealed partial class Studio {
         return "patch:\n"+string.Concat(data.Select(kv=>"  "+json.Serialize(kv.Key)+": "+json.Serialize(kv.Value)+"\n"));
     }
     Map Config(Map p){
+        p.Remove("strokeTab");
         var groups=Groups();
         foreach(var group in groups)foreach(object[] f in (object[])group[1]){
             var key=f[0].ToString();object v=p[key],opt=f.Length>3?f[3]:null;
@@ -53,7 +55,6 @@ sealed partial class Studio {
         if((bool)p["brackets"])cfg["key_binder/bindings/+"]=new[]{new{when="paging",accept="bracketleft",send="Page_Up"},new{when="has_menu",accept="bracketright",send="Page_Down"}};
         var luna=new Map{{"translator/dictionary","luna_pinyin.extended"},{"translator/user_dict","luna_pinyin"},
             {"engine/translators/+",new[]{"lua_translator@*eime_count"}},{"punctuator/digit_separators",""},{"eime/digit",p["digit"]},
-            {"eime/stroke_tab",p["strokeTab"]},
             {"translator/enable_user_dict",p["learn"]},{"translator/enable_sentence",p["sentence"]},{"translator/enable_completion",p["completion"]},
             {"custom_phrase/enable_completion",p["phraseCompletion"]},{"custom_phrase/initial_quality",p["quality"]}};
         var switches=new List<Map>();

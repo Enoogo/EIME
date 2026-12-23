@@ -49,7 +49,9 @@ def engine(app=APP):
     counts=[list(map(int,l.split())) for p in (folder/'EIME/stats').glob('*.counts') for l in p.read_text().splitlines()]
     print('Counts:',counts)
     # Each client adds 100 standalone and 100 filtered characters.
-    # Count strokes and pinyin once each. Tab and selection keys are commands.
+    # Count strokes and pinyin once each. Backtick and selection keys are commands.
     assert sum(r[1] for r in counts)==204+2*200
     assert sum(r[2]-r[3] for r in counts)==524+2*(400+800)
+    for log in (folder/'rime.eime').glob('*.log'):
+        assert b'updated property: _eime_stroke_' not in log.read_bytes(), 'Per-stroke log traffic'
 if __name__=='__main__':engine(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else APP)
